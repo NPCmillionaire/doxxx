@@ -11,6 +11,11 @@ from doxxx.core.result import Result
 BASE = "https://www.cyberbackgroundchecks.com"
 OPT_OUT_URL = f"{BASE}/removal"
 NOT_FOUND_MARKERS = ("no results found", "we could not find any results")
+FOUND_MARKERS = (
+    "current address",
+    "possible relatives",
+    "also known as",
+)
 
 
 def _listing_url(npa: str, nxx: str, line: str) -> str:
@@ -23,4 +28,5 @@ async def validate_cyberbackgroundchecks(phone: str) -> Result:
         url_builder=_listing_url,
         opt_out_url=OPT_OUT_URL,
         not_found_markers=NOT_FOUND_MARKERS,
+        found_markers=FOUND_MARKERS,
     )

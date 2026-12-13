@@ -277,6 +277,14 @@ def configure_scan_proxies(args) -> bool:
     return True
 
 
+def _bounded_int(name: str, minimum: int, maximum: int):
+    def check(value):
+        return limits.check_int(name, value, minimum, maximum)
+
+    check.__name__ = name
+    return check
+
+
 def _build_proxy_subparser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="doxxx proxy",
@@ -316,20 +324,20 @@ def _build_proxy_subparser() -> argparse.ArgumentParser:
     )
     fetch_p.add_argument(
         "--limit",
-        type=lambda v: limits.check_int("limit", v, 1, 500),
+        type=limits.arg_type(_bounded_int("limit", 1, 500)),
         default=25,
         help="Maximum number of fastest working proxies to keep (default: 25)",
     )
     fetch_p.add_argument(
         "--sample",
-        type=lambda v: limits.check_int("sample", v, 1, 2000),
+        type=limits.arg_type(_bounded_int("sample", 1, 2000)),
         default=150,
         help="Candidate proxies sampled from feeds to validate (default: 150)",
     )
     fetch_p.add_argument(
         "-t",
         "--timeout",
-        type=lambda v: limits.check_timeout(v),
+        type=limits.arg_type(limits.check_timeout),
         default=5.0,
         help="Per-proxy validation timeout in seconds (default: 5)",
     )
@@ -357,7 +365,7 @@ def _build_proxy_subparser() -> argparse.ArgumentParser:
     test_p.add_argument(
         "-t",
         "--timeout",
-        type=lambda v: limits.check_timeout(v),
+        type=limits.arg_type(limits.check_timeout),
         default=5.0,
         help="Per-proxy validation timeout in seconds (default: 5)",
     )

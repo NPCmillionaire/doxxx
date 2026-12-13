@@ -13,6 +13,8 @@ from doxxx.core.helpers import get_global_timeout
 from doxxx.core.phone import normalize_phone
 from doxxx.core.result import Result
 
+SITE_NAME = "ENUM DNS"
+
 DOH_URL = "https://cloudflare-dns.com/dns-query"
 DEFAULT_TIMEOUT = 15.0
 HEADERS = {"User-Agent": "doxxx/1.5", "Accept": "application/dns-json"}

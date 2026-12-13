@@ -13,6 +13,11 @@ NOT_FOUND_MARKERS = (
     "we couldn't find",
     "no records found",
 )
+FOUND_MARKERS = (
+    "possible relatives",
+    "associated names",
+    "phone owner",
+)
 
 
 def _listing_url(npa: str, nxx: str, line: str) -> str:
@@ -25,4 +30,5 @@ async def validate_intelius(phone: str) -> Result:
         url_builder=_listing_url,
         opt_out_url=OPT_OUT_URL,
         not_found_markers=NOT_FOUND_MARKERS,
+        found_markers=FOUND_MARKERS,
     )

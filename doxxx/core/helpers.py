@@ -492,6 +492,10 @@ def parse_email_domain_scopes(value: str) -> tuple[str, ...]:
 
 
 def get_site_name(module) -> str:
+    # Modules whose filename isn't a domain (e.g. phone ``enum_dns``) set SITE_NAME.
+    override = getattr(module, "SITE_NAME", None)
+    if isinstance(override, str) and override:
+        return override
     name = module.__name__.split(".")[-1].capitalize().replace("_", ".")
     if name == "X":
         return "X (Twitter)"
@@ -544,7 +548,7 @@ def load_phone_categories(no_nsfw: bool = False) -> Dict[str, Path]:
 
 
 def find_phone_module(name: str, no_nsfw: bool = False) -> List[ModuleType]:
-    name = name.lower()
+    name = _module_key(name)
     return [
         module
         for category_path in load_phone_categories(no_nsfw).values()
@@ -569,8 +573,13 @@ def get_scan_func(module) -> Optional[Callable[[str], Any]]:
     return None
 
 
+def _module_key(name: str) -> str:
+    """Normalize a module filename or display name (``Cv.ee``, ``ENUM DNS``) to its stem."""
+    return re.sub(r"[\s.]+", "_", name.strip().lower())
+
+
 def find_module(name: str, is_email: bool = False, no_nsfw: bool = False) -> List[ModuleType]:
-    name = name.lower()
+    name = _module_key(name)
 
     return [
         module

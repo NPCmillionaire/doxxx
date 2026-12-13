@@ -549,7 +549,7 @@ def test_phone_orchestrator_rotates_proxy_on_bot_challenge():
         p = get_proxy()
         attempts.append(p)
         if p == "http://p1:8080":
-            return Result.error("Blocked by bot challenge, check manually")
+            return Result.error("Blocked (HTTP 403 forbidden)")
         return Result.available()
 
     mod = ModuleType("doxxx.phone_scan.people_search.phonecheck")
@@ -561,6 +561,34 @@ def test_phone_orchestrator_rotates_proxy_on_bot_challenge():
     assert attempts == ["http://p1:8080", "http://p2:8080"]
     assert mgr.stats().retries == 1
     assert mgr.stats().recovered == 1
+
+
+def test_people_search_bot_challenge_does_not_rotate_or_burn_proxies():
+    # Site-wide anti-bot challenges are not per-IP blocks: rotating would just
+    # trip the cross-site quarantine breaker on healthy proxies.
+    from doxxx.core.proxy import classify_retryable_error
+
+    assert classify_retryable_error("Anti-bot challenge, check manually") == (False, False)
+
+    mgr = set_proxy_manager(
+        proxies=["http://p1:8080", "http://p2:8080"],
+        max_retries=2,
+    )
+    assert mgr is not None
+    attempts: list[str | None] = []
+
+    async def validate_phonecheck(phone: str) -> Result:
+        attempts.append(get_proxy())
+        return Result.error("Anti-bot challenge, check manually")
+
+    mod = ModuleType("doxxx.phone_scan.people_search.phonecheck")
+    setattr(mod, "validate_phonecheck", validate_phonecheck)
+
+    results = phone_orchestrator.run_phone_module_batch(mod, "+15551234567", ScanConfig())
+    assert results[0].status == Status.ERROR
+    assert len(attempts) == 1
+    assert mgr.stats().retries == 0
+    assert mgr.stats().quarantined == 0
 
 
 def test_direct_fallback_counted_when_all_proxies_pre_quarantined():

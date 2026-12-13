@@ -10,6 +10,7 @@ message that names the option, so the CLI can turn it into an argparse
 usage error and the MCP server can return it to the client unchanged.
 """
 
+import argparse
 import math
 import sys
 from typing import Any, Optional
@@ -117,3 +118,16 @@ def check_cross_sweep(value: Any) -> int:
 def check_proxy_retries(value: Any) -> int:
     """Proxy rotation retries per failed module; 0 disables retries."""
     return check_int("proxy retries", value, 0, MAX_PROXY_RETRIES)
+
+
+def arg_type(check):
+    """Wrap a check as an argparse ``type`` so a bad value is a clean usage error."""
+
+    def convert(text):
+        try:
+            return check(text)
+        except ValueError as e:
+            raise argparse.ArgumentTypeError(str(e)) from e
+
+    convert.__name__ = getattr(check, "__name__", "value").removeprefix("check_")
+    return convert

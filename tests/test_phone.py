@@ -148,3 +148,39 @@ async def test_check_people_search_exposure_verdicts():
         )
         assert taken.status == Status.TAKEN
         assert taken.extra == {"opt_out": opt_out}
+
+
+PEOPLE_SEARCH_DIR = __import__("pathlib").Path(__file__).resolve().parents[1] / "doxxx" / "phone_scan" / "people_search"
+PEOPLE_SEARCH_MODULES = sorted(
+    p.stem for p in PEOPLE_SEARCH_DIR.glob("*.py") if p.name != "__init__.py"
+)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("name", PEOPLE_SEARCH_MODULES)
+async def test_people_search_modules_can_report_listed(name):
+    import importlib
+
+    mod = importlib.import_module(f"doxxx.phone_scan.people_search.{name}")
+    assert mod.FOUND_MARKERS, f"{name} has no FOUND_MARKERS; it can never return Listed"
+    assert not set(m.lower() for m in mod.FOUND_MARKERS) & set(
+        m.lower() for m in mod.NOT_FOUND_MARKERS
+    )
+    validate = getattr(mod, f"validate_{name}")
+    body = f"<html><h2>{mod.FOUND_MARKERS[0].title()}</h2></html>"
+    with patch(
+        "doxxx.core.phone_exposure.impersonate_request_async",
+        new=AsyncMock(return_value=SimpleNamespace(status_code=200, text=body)),
+    ):
+        res = await validate("+12125550143")
+    assert res.status == Status.TAKEN
+    assert res.extra == {"opt_out": mod.OPT_OUT_URL}
+
+
+def test_site_name_override_round_trips_to_module():
+    from doxxx.core.helpers import find_phone_module, get_site_name
+
+    for query in ("enum_dns", "ENUM DNS", "Enum.dns"):
+        found = find_phone_module(query)
+        assert len(found) == 1, query
+        assert get_site_name(found[0]) == "ENUM DNS"

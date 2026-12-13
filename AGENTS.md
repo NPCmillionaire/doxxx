@@ -5,7 +5,7 @@ repository. `CLAUDE.md` imports it via `@AGENTS.md` — edit this file only.
 
 ## What this project is
 
-A 2-in-1 OSINT suite for **email** and **username** intelligence. It checks
+An OSINT suite for **username**, **email**, and **phone** intelligence. It checks
 whether an account exists on a given platform and, when found, extracts rich
 profile metadata. See `README.md` for the full feature list and install steps.
 

@@ -92,7 +92,7 @@ async def check_people_search_exposure(
 
     body_lower = (r.text or "").lower()
     if r.status_code in (403, 429, 503) or any(m in body_lower for m in CHALLENGE_MARKERS):
-        return Result.error("Blocked by bot challenge, check manually", url=url, extra=manual)
+        return Result.error("Anti-bot challenge, check manually", url=url, extra=manual)
 
     if r.status_code in (200, 404) and any(m.lower() in body_lower for m in not_found_markers):
         return Result.available(url=url, extra={"opt_out": opt_out_url})

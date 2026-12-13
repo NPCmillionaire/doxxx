@@ -37,6 +37,7 @@
             colorama
             h2
             curl-cffi
+            phonenumbers
             rich
           ];
 

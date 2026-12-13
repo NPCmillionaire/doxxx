@@ -13,6 +13,11 @@ NOT_FOUND_MARKERS = (
     "no results found",
     "we didn't find any results",
 )
+FOUND_MARKERS = (
+    "current address",
+    "possible relatives",
+    "also known as",
+)
 
 
 def _listing_url(npa: str, nxx: str, line: str) -> str:
@@ -25,4 +30,5 @@ async def validate_fastpeoplesearch(phone: str) -> Result:
         url_builder=_listing_url,
         opt_out_url=OPT_OUT_URL,
         not_found_markers=NOT_FOUND_MARKERS,
+        found_markers=FOUND_MARKERS,
     )

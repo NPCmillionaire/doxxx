@@ -1,4 +1,3 @@
-import argparse
 import json
 import sys
 import os
@@ -53,7 +52,6 @@ from doxxx.core.helpers import (
     find_module,
     find_phone_module,
     load_phone_categories,
-    get_proxy_manager,
     get_site_name,
     is_loud,
     is_valid_email,
@@ -100,17 +98,7 @@ X = Fore.RESET
 MAX_PERMUTATIONS_LIMIT = 100
 
 
-def _arg_type(check):
-    """Wrap a ``limits`` check as an argparse ``type``, so a bad value is a usage error."""
-
-    def convert(text):
-        try:
-            return check(text)
-        except ValueError as e:
-            raise argparse.ArgumentTypeError(str(e)) from e
-
-    convert.__name__ = check.__name__.removeprefix("check_")
-    return convert
+_arg_type = limits.arg_type
 
 
 def resolve_target(args) -> tuple:
@@ -438,11 +426,26 @@ def main():
                 total = len(sorted_mods)
                 total_modules += total
 
-                num_internal_cols = 2 if total > 8 else 1
+                # Small panels drop to one column when a name wouldn't fit (e.g.
+                # Smartbackgroundchecks at 80 cols); large panels stay two-column and
+                # ellipsize the rare long name rather than wrapping it under the bullet.
+                panel_width = (console.width - (num_grid_cols - 1)) // num_grid_cols
+                inner_width = panel_width - 4  # border + padding
+                col_width = (inner_width - 1) // 2
+                longest = max(
+                    (
+                        len(get_site_name(m))
+                        + 2
+                        + (7 if is_loud(get_site_name(m), kind=list_kind) else 0)
+                        for m in sorted_mods
+                    ),
+                    default=0,
+                )
+                num_internal_cols = 2 if total > 8 and (longest <= col_width or total > 24) else 1
 
                 inner_table = Table.grid(expand=True, padding=(0, 1))
                 for _ in range(num_internal_cols):
-                    inner_table.add_column(ratio=1)
+                    inner_table.add_column(ratio=1, no_wrap=True, overflow="ellipsis")
 
                 rows = math.ceil(total / num_internal_cols)
                 for r in range(rows):
