@@ -48,6 +48,8 @@ name = "doxxx"
 [tool.flit.sdist]
 exclude = [
   "tests/",
+  "abandoned/",
+  "scripts/",
   "docs/",
   ".github/",
   ".git",

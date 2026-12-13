@@ -9,7 +9,7 @@ from itertools import islice
 from dataclasses import replace
 
 from doxxx.cli.banner import print_banner, route_label
-from doxxx.cli.help_formatter import ResearchNoirArgumentParser
+from doxxx.cli.help_formatter import MAIN_EXAMPLES, MAIN_USAGE_LINE, ResearchNoirArgumentParser
 from doxxx.cli.theme import (
     BORDER,
     DIM,
@@ -155,6 +155,8 @@ def main():
 
     parser = ResearchNoirArgumentParser(
         prog="doxxx",
+        usage_line=MAIN_USAGE_LINE,
+        examples=MAIN_EXAMPLES,
         description="find out how much of you is already out there — email, username & phone OSINT recon.",
     )
 
