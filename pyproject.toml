@@ -4,7 +4,7 @@ build-backend = "flit_core.buildapi"
 
 [project]
 name = "doxxx"
-version = "1.5.2.5"
+version = "1.6.0.0"
 description = "Local-first OSINT suite for username, email, and phone reconnaissance with rich profile metadata and cross-scan analysis"
 readme = "README.md"
 license = {file = "LICENSE"}
@@ -25,7 +25,7 @@ dependencies = [
 ]
 
 requires-python = ">=3.10"
-keywords = ["osint", "email-osint", "username-osint", "phone-osint", "python", "cli-tool", "cybersecurity", "threat-intelligence", "security"]
+keywords = ["osint", "email-osint", "username-osint", "phone-osint", "username-checker", "sherlock-alternative", "holehe-alternative", "digital-footprint", "infostealer", "mcp", "mcp-server", "tor", "python", "cli-tool", "cybersecurity", "threat-intelligence", "security"]
 
 [project.optional-dependencies]
 dev = ["pytest", "pytest-cov", "pytest-anyio", "anyio[trio]", "mcp>=1.2.0,<2"]
