@@ -3,18 +3,16 @@ import importlib.util
 from types import ModuleType
 from pathlib import Path
 from typing import Dict, List, Optional
+import httpx  # noqa: F401 (re-exported for callers referencing helpers.httpx)
 import inspect
 import json
 import os
 import random
 import re
-import threading
 import functools
-import asyncio
 from dataclasses import dataclass
 from typing import Any, Callable
 
-import httpx
 
 # Pragmatic RFC 5322 / email-validator-style syntax check: an unquoted
 # dot-atom local part, a dotted host name, and an alphabetic TLD. It does not
@@ -77,10 +75,10 @@ LOUD_MODULES: Dict[str, List[str]] = {
         "payhip",
         "jetpunk",
         "weawow",
-        "luarocks",
         "talkme",
         "locanto",
     ],
+    "phone": [],
 }
 
 EMAIL_DOMAIN_SCOPES: Dict[str, tuple[str, ...]] = {
@@ -598,136 +596,23 @@ def find_category(module: ModuleType) -> str | None:
     return None
 
 
-async def _validate_proxy_async(proxy: str, timeout: int) -> Optional[str]:
-    try:
-        async with httpx.AsyncClient(proxy=proxy, timeout=timeout) as client:
-            # HTTPS with certificate verification (httpx default), so the
-            # proxy has to tunnel TLS end to end instead of forging a reply.
-            response = await client.get("https://www.gstatic.com/generate_204")
-            if response.status_code in (200, 204):
-                return proxy
-    except Exception:
-        pass
-    return None
-
-async def _validate_proxies_batch(proxy_list: List[str], timeout: int, max_workers: int) -> List[str]:
-    working_proxies = []
-    sem = asyncio.Semaphore(max_workers)
-
-    async def _worker(proxy: str):
-        async with sem:
-            res = await _validate_proxy_async(proxy, timeout)
-            if res:
-                working_proxies.append(res)
-
-    tasks = [_worker(proxy) for proxy in proxy_list]
-    if tasks:
-        await asyncio.gather(*tasks)
-
-    return working_proxies
-
-def validate_proxies(proxy_list: List[str], timeout: int = 5, max_workers: int = 50) -> List[str]:
-    """Return the proxies that can reach https://www.gstatic.com/generate_204.
-
-    This only checks that a proxy is reachable and tunnels TLS. It says
-    nothing about whether the proxy is trustworthy.
-    """
-    return asyncio.run(_validate_proxies_batch(proxy_list, timeout, max_workers))
-
-
-class ProxyManager:
-    """Thread-safe proxy manager that loads and rotates proxies from a file."""
-
-    def __init__(self, proxy_file: Optional[str] = None, proxies: Optional[list[str]] = None):
-        self.proxies: list[str] = []
-        self.current_index = 0
-        self.lock = threading.Lock()
-        if proxies is not None:
-            self._load_proxies_from_list(proxies)
-        elif proxy_file is not None:
-            self._load_proxies(proxy_file)
-        else:
-            raise ValueError("Either proxy_file or proxies must be provided")
-
-    def _load_proxies_from_list(self, proxy_list: list[str]) -> None:
-        """Load proxies from a provided list. Keep explicit schemes, default to http:// when missing."""
-        for line in proxy_list:
-            line = line.strip()
-            if line and not line.startswith("#"):
-                if "://" not in line:
-                    line = "http://" + line
-                self.proxies.append(line)
-
-        if not self.proxies:
-            raise ValueError("No valid proxies found in list")
-
-    def _load_proxies(self, proxy_file: str) -> None:
-        """Load proxies from a text file. Keep explicit schemes, default to http:// when missing."""
-        try:
-            with open(proxy_file, "r", encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if line and not line.startswith("#"):
-                        # Keep explicit schemes (http://, socks5://, socks5h://, etc.).
-                        # Only prepend http:// when no scheme is provided.
-                        if "://" not in line:
-                            line = "http://" + line
-                        self.proxies.append(line)
-
-            if not self.proxies:
-                raise ValueError("No valid proxies found in file")
-
-        except FileNotFoundError:
-            raise FileNotFoundError(f"Proxy file not found: {proxy_file}")
-        except Exception as e:
-            raise Exception(f"Error loading proxies: {e}")
-
-    def get_next_proxy(self) -> Optional[str]:
-        """Get the next proxy in rotation (round-robin)."""
-        if not self.proxies:
-            return None
-
-        with self.lock:
-            proxy = self.proxies[self.current_index]
-            self.current_index = (self.current_index + 1) % len(self.proxies)
-            return proxy
-
-    def get_random_proxy(self) -> Optional[str]:
-        """Get a random proxy from the list."""
-        if not self.proxies:
-            return None
-        return random.choice(self.proxies)
-
-    def count(self) -> int:
-        """Return the number of loaded proxies."""
-        return len(self.proxies)
-
-
-# Global proxy manager instance
-_proxy_manager: Optional[ProxyManager] = None
-
-
-def set_proxy_manager(proxy_file: Optional[str] = None, proxies: Optional[list[str]] = None) -> None:
-    """Initialize the global proxy manager with a proxy file or list."""
-    global _proxy_manager
-    if proxy_file or proxies is not None:
-        _proxy_manager = ProxyManager(proxy_file=proxy_file, proxies=proxies)
-    else:
-        _proxy_manager = None
-
-
-def get_proxy() -> Optional[str]:
-    """Get the next proxy from the global proxy manager."""
-    if _proxy_manager:
-        return _proxy_manager.get_next_proxy()
-    return None
-
-
-def get_proxy_count() -> int:
-    """Get the count of loaded proxies."""
-    if _proxy_manager:
-        return _proxy_manager.count()
-    return 0
+from doxxx.core.proxy import (  # noqa: E402, F401
+    ProxyCheckResult,
+    ProxyManager,
+    ProxyPoolStats,
+    TOR_DEFAULT_PROXY,
+    bind_proxy,
+    get_proxy,
+    get_proxy_count,
+    get_proxy_manager,
+    mask_proxy,
+    normalize_proxy,
+    parse_proxy_lines,
+    sanitize_proxy_text,
+    set_proxy_manager,
+    validate_proxies,
+    validate_proxies_detailed,
+)
 
 
 # Function to return random user agent
@@ -792,3 +677,36 @@ def save_config_value(key: str, value: Any, path: str | Path | None = None):
     content[key] = value
     cp.parent.mkdir(parents=True, exist_ok=True)
     cp.write_text(json.dumps(content, indent=2))
+
+
+def get_api_key(
+    env_var: str,
+    config_key: Optional[str] = None,
+    path: str | Path | None = None,
+) -> Optional[str]:
+    """Read an optional third-party API credential from env or config.json.
+
+    Checks ``os.environ[env_var]`` first, then ``config["api_keys"][config_key]``
+    without creating a new config file if none exists.
+    """
+    env_val = os.environ.get(env_var, "").strip()
+    if env_val:
+        return env_val
+
+    cp = _get_config_path(path)
+    if not cp.exists():
+        return None
+    try:
+        content = json.loads(cp.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(content, dict):
+        return None
+    api_keys = content.get("api_keys")
+    if not isinstance(api_keys, dict):
+        return None
+    lookup_key = config_key or env_var.lower()
+    raw = api_keys.get(lookup_key) or api_keys.get(env_var)
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip()
+    return None

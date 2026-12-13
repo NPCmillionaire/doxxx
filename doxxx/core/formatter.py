@@ -1,9 +1,10 @@
 import json
 from typing import List, Optional
 
-from doxxx.core.result import CSV_FIELDS, Result
+from doxxx.core.result import CSV_FIELDS, PHONE_CSV_FIELDS, Result
 
 CSV_HEADER = ",".join(CSV_FIELDS)
+PHONE_CSV_HEADER = ",".join(PHONE_CSV_FIELDS)
 
 
 def into_json(results: List[Result]) -> str:
@@ -15,8 +16,14 @@ def get_json_data(results: List[Result]) -> list:
     return [r.to_dict() for r in results]
 
 
-def into_csv(results: List[Result], include_header: bool=True) -> str:
-    return CSV_HEADER + "\n" + "\n".join(result.to_csv() for result in results) if include_header else "\n".join(result.to_csv() for result in results)
+def into_csv(results: List[Result], include_header: bool = True) -> str:
+    header = (
+        PHONE_CSV_HEADER
+        if results and all(r.is_phone for r in results)
+        else CSV_HEADER
+    )
+    rows = "\n".join(result.to_csv() for result in results)
+    return f"{header}\n{rows}" if include_header else rows
 
 
 def into_pdf(

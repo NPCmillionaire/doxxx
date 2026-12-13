@@ -25,6 +25,8 @@ def _format_option_strings(action: argparse.Action) -> str:
                 metavar = action.dest.upper()
         if isinstance(metavar, tuple):
             metavar = " ".join(metavar)
+        if not parts:
+            return metavar
         return f"{', '.join(parts)} {metavar}"
     return ", ".join(parts)
 
@@ -67,7 +69,7 @@ class ResearchNoirArgumentParser(argparse.ArgumentParser):
         usage = Text()
         usage.append("  usage  ", style=f"bold {DIM}")
         usage.append("doxxx ", style=f"bold {EMERALD}")
-        usage.append("(-u USER | -e EMAIL | -uf FILE | -ef FILE) ", style=FG)
+        usage.append("(TARGET | -u USER | -e EMAIL | -ph PHONE | -uf/-ef/-pf FILE) ", style=FG)
         usage.append("[options]", style=MUTED)
         console.print(usage)
         console.print()
@@ -116,11 +118,15 @@ class ResearchNoirArgumentParser(argparse.ArgumentParser):
         examples = [
             ("doxxx -u johndoe", "Scan username across all platforms"),
             ("doxxx -e user@example.com -c dev", "Scan email across developer platforms"),
+            ('doxxx -ph "+1 212 555 0143"', "Scan phone number info and exposure checks"),
+            ('doxxx -ph "020 7946 0958" --region GB', "Scan national-format UK phone number"),
             ("doxxx -u johndoe --cross-scan", "Scan and recursively pivot on exposed links"),
+            ("doxxx proxy add proxies.txt --test --prune", "Save, test, and prune a proxy pool"),
+            ("doxxx -u johndoe --use-proxies", "Scan through your saved rotating proxy pool"),
             ("doxxx -u johndoe -f pdf -o dossier.pdf", "Export a Research Noir PDF dossier"),
         ]
         ex_table = Table.grid(padding=(0, 2))
-        ex_table.add_column(width=42)
+        ex_table.add_column(width=46)
         ex_table.add_column()
         for cmd, desc in examples:
             ex_table.add_row(

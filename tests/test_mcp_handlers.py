@@ -399,6 +399,7 @@ def test_tool_list_includes_scan_phone():
     tools = {t.name: t for t in get_tool_list()}
     assert "scan_phone" in tools
     assert tools["scan_phone"].inputSchema["required"] == ["phone"]
+    assert "region" in tools["scan_phone"].inputSchema["properties"]
     assert "cross_scan" not in tools["scan_phone"].inputSchema["properties"]
 
 
@@ -433,3 +434,49 @@ async def test_list_available_modules_phone():
     data = json.loads(out[0].text)
     assert data["scan_type"] == "phone"
     assert "info" in data["categories"]
+
+
+@pytest.mark.anyio
+@patch("doxxx.mcp.handlers._run_scan")
+async def test_execute_scan_includes_error_details_with_extra(mock_run_scan):
+    import json
+
+    mock_run_scan.return_value = [
+        Result.error(
+            "Blocked by bot challenge, check manually",
+            username="+12125550143",
+            site_name="Cyberbackgroundchecks",
+            category="People_search",
+            url="https://www.cyberbackgroundchecks.com/phone/212-555-0143",
+            extra={
+                "opt_out": "https://www.cyberbackgroundchecks.com/removal",
+                "check_manually": "https://www.cyberbackgroundchecks.com/phone/212-555-0143",
+            },
+            is_phone=True,
+        )
+    ]
+
+    out = await call_tool("scan_phone", {"phone": "+12125550143"})
+    envelope = json.loads(out[0].text)
+    assert envelope["errored_sites"] == ["Cyberbackgroundchecks"]
+    assert len(envelope["error_details"]) == 1
+    detail = envelope["error_details"][0]
+    assert detail["phone"] == "+12125550143"
+    assert detail["extra"]["opt_out"] == "https://www.cyberbackgroundchecks.com/removal"
+
+
+@pytest.mark.anyio
+async def test_scan_phone_respects_region_argument():
+    import json
+
+    out = await call_tool(
+        "scan_phone",
+        {"phone": "020 7946 0958", "region": "GB", "module": "numberinfo"},
+    )
+    envelope = json.loads(out[0].text)
+    assert envelope["summary"]["found"] == 1
+    assert envelope["results"][0]["phone"] == "+442079460958"
+    assert envelope["results"][0]["extra"]["country"] == "GB"
+
+    with pytest.raises(ValueError, match="Invalid phone region"):
+        await call_tool("scan_phone", {"phone": "020 7946 0958", "region": "XX"})

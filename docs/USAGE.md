@@ -6,9 +6,32 @@ Doxxx provides a powerful **Library Mode** via its core engine. This allows you 
 
 ### Quick Start: Single Module Scan
 
-The engine automatically detects whether you are using a module from `email_scan` or `user_scan` by inspecting its path. It then adjusts the result labels (e.g., "Registered" vs "Found") automatically.
+The engine automatically detects whether you are using a module from `email_scan`, `user_scan`, or `phone_scan` by inspecting its path. It then adjusts the result labels (e.g., "Registered" vs "Found") and JSON key (`email` / `username` / `phone`) automatically.
 
 `check`, `check_category`, and `check_all` apply the same safety policy as the CLI. A loud module — one that may email or notify the account — is skipped unless you pass `configs=ScanConfig(allow_loud=True)`. Pass `configs=ScanConfig(no_nsfw=True)` to leave adult modules out. `ScanConfig` lives in `doxxx.core.helpers`.
+
+### Phone Scan Example
+```python
+import asyncio
+from doxxx.core import engine
+from doxxx.core.formatter import into_csv, into_json
+from doxxx.phone_scan.info import numberinfo
+
+async def main():
+    # Single module (auto-detects 'phone_scan' path -> Result exports "phone" key)
+    result = await engine.check(numberinfo, "+12125550143")
+    print(result.to_json())
+
+    # Scan a phone category ('info', 'accounts', 'people_search', 'telecom', 'reputation')
+    info_results = await engine.check_category("info", "+12125550143", kind="phone")
+    print(into_csv(info_results))  # uses 'phone,...' header automatically
+
+    # Full phone scan across all categories
+    all_results = await engine.check_all("+12125550143", kind="phone")
+    print(into_json(all_results))
+
+asyncio.run(main())
+```
 
 ### Email Scan Example
 ```python

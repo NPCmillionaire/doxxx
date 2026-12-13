@@ -19,6 +19,7 @@ from doxxx.cli.theme import (
     GLYPH_TAKEN,
 )
 from doxxx.core.helpers import ScanConfig
+from doxxx.core.proxy import sanitize_proxy_text
 from doxxx.core.terminal import strip_terminal_controls
 
 # Added {url} to the debug message
@@ -31,12 +32,14 @@ DEBUG_MSG = """Result {{
   url: "{url}",
   extra: "{extra}",
   media: "{media}",
-  is_email: "{is_email}"
+  is_email: "{is_email}",
+  is_phone: "{is_phone}"
 }}"""
 
 
 # Added {url} to the CSV template
 CSV_FIELDS = ["username", "category", "site_name", "status", "url", "extra", "media", "reason"]
+PHONE_CSV_FIELDS = ["phone", "category", "site_name", "status", "url", "extra", "media", "reason"]
 
 
 def _neutralize_csv_cell(value):
@@ -62,7 +65,8 @@ def indent_text(msg: str, level: int, ignore_first: bool = False) -> str:
 
 
 def humanize_exception(e: Exception) -> str:
-    msg = str(e).lower()
+    raw = sanitize_proxy_text(str(e))
+    msg = raw.lower()
 
     if "10054" in msg:
         return "Connection closed by remote server"
@@ -78,7 +82,7 @@ def humanize_exception(e: Exception) -> str:
     if "curl: (28)" in msg or "connection timed out" in msg:
         return "Connection timed out (try a VPN if the site is blocked in your region)"
 
-    return str(e)
+    return raw
 
 
 class Status(Enum):
@@ -174,6 +178,8 @@ class Result:
 
     def get_reason(self) -> str:
         if self.status == Status.SKIPPED and self.reason is None:
+            if self.is_phone:
+                return "May notify the target via SMS or verification prompt"
             return "Notifies the target by forgot password email or similar"
 
         if self.reason is None:
@@ -196,6 +202,7 @@ class Result:
             "extra": self.extra,
             "media": self.media,
             "is_email": self.is_email,
+            "is_phone": self.is_phone,
         }
 
     def to_dict(self) -> dict:
@@ -207,6 +214,7 @@ class Result:
         elif self.is_phone:
             data["phone"] = data.pop("username")
         data.pop("is_email", None)
+        data.pop("is_phone", None)
         return data
 
     def debug(self) -> str:
@@ -233,6 +241,7 @@ class Result:
 
 
         del data["is_email"]
+        del data["is_phone"]
 
         data = {k: _neutralize_csv_cell(v) for k, v in data.items()}
 

@@ -547,3 +547,21 @@ def test_global_timeout():
     assert get_global_timeout() == 10.5
     set_global_timeout(None)
     assert get_global_timeout() is None
+
+
+def test_get_api_key_prefers_env_then_config_without_creating_file(tmp_path, monkeypatch):
+    import json
+
+    from doxxx.core.helpers import get_api_key
+
+    missing = tmp_path / "missing_config.json"
+    monkeypatch.delenv("TEST_DOXXX_KEY", raising=False)
+    assert get_api_key("TEST_DOXXX_KEY", "test_key", path=missing) is None
+    assert not missing.exists()
+
+    cfg = tmp_path / "config.json"
+    cfg.write_text(json.dumps({"api_keys": {"test_key": "from-config"}}), encoding="utf-8")
+    assert get_api_key("TEST_DOXXX_KEY", "test_key", path=cfg) == "from-config"
+
+    monkeypatch.setenv("TEST_DOXXX_KEY", "from-env")
+    assert get_api_key("TEST_DOXXX_KEY", "test_key", path=cfg) == "from-env"

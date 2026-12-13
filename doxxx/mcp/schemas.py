@@ -145,8 +145,15 @@ def get_tool_list() -> list[types.Tool]:
         "phone": {
             "type": "string",
             "description": (
-                "The phone number to scan, in E.164 (+15551234567) or US "
-                "national format."
+                "The phone number to scan, in E.164 (+15551234567) or national "
+                "format (parsed using 'region', default US)."
+            ),
+        },
+        "region": {
+            "type": "string",
+            "description": (
+                "Optional 2-letter ISO country code for national-format phone "
+                "numbers (e.g. 'US', 'GB', 'CA', 'DE'). Default: 'US'."
             ),
         },
     }
@@ -182,9 +189,11 @@ def get_tool_list() -> list[types.Tool]:
         types.Tool(  # type: ignore[call-arg]
             name="scan_phone",
             description=(
-                "Scans a phone number: offline number info (country, region, "
-                "carrier, line type) and people-search exposure checks that "
-                "report listing and opt-out URLs only, never listing contents."
+                "Scans a phone number across offline numbering-plan & metadata "
+                "checks (info), silent account-presence checks (accounts), "
+                "opt-in telecom/reputation APIs (telecom, reputation), and "
+                "people-search exposure checks (people_search: listing and "
+                "opt-out URLs only, never listing contents)."
             ),
             inputSchema={
                 "type": "object",

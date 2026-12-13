@@ -7,8 +7,9 @@
 | `-e, --email EMAIL`         | Scan a single email across platforms                        |
 | `-uf, --username-file FILE` | Scan multiple usernames from file (one per line)            |
 | `-ef, --email-file FILE`    | Scan multiple emails from file (one per line)               |
-| `-ph, --phone PHONE`        | Scan a phone number (E.164 or US national format); `--cross-scan` is ignored and `--hudson`/`--email-domains` are rejected for phones |
+| `-ph, --phone PHONE`        | Scan a phone number (E.164 or national format via `--region`); `--cross-scan` is ignored and `--hudson`/`--email-domains` are rejected for phones |
 | `-pf, --phone-file FILE`    | Scan multiple phone numbers from file (one per line)        |
+| `--region CC`               | Default 2-letter ISO country code for national-format phone numbers (default: `US`, e.g. `GB`, `CA`, `DE`) |
 | `--allow-loud`              | Enable scanning sites that may send emails/notifications    |
 | `--no-nsfw`                 | Disable NSFW site scanning                                  |
 | `--hudson, --hudson-scan`   | Check for infostealer intelligence using Hudson Rock's API  |
@@ -20,6 +21,7 @@
 | `-c, --category CATEGORY`   | Scan all platforms in a specific category (comma-separated for multiple); also narrows `--cross-scan` |
 | `-lu, --list-user`          | List all available modules for username scanning            |
 | `-le, --list-email`         | List all available modules for email scanning               |
+| `-lp, --list-phone`         | List all available modules for phone scanning               |
 | `--list-email-domains`      | List available email provider domain scopes                 |
 | `--email-domains SCOPES`    | With username input, generate emails from named provider scopes such as `global,canada`, `usa`, or `all` and scan email modules |
 | `-v, --verbose`             | Enable verbose output to show urls of the websites          |

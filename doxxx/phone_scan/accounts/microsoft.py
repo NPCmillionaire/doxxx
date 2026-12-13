@@ -6,6 +6,7 @@ It sends nothing to the number.
 """
 
 from doxxx.core.impersonate import impersonate_request_async
+from doxxx.core.phone import normalize_phone
 from doxxx.core.result import Result
 
 URL = "https://login.microsoftonline.com/common/GetCredentialType"
@@ -18,8 +19,11 @@ _NOT_FOUND = {1}
 
 
 async def validate_microsoft(phone: str) -> Result:
+    normalized = normalize_phone(phone)
+    if not normalized:
+        return Result.error(f"Invalid phone number: {phone}", url=SHOW_URL)
     payload = {
-        "username": phone,
+        "username": normalized,
         "isOtherIdpSupported": True,
         "checkPhones": True,
         "isRemoteNGCSupported": True,
@@ -46,6 +50,8 @@ async def validate_microsoft(phone: str) -> Result:
         data = r.json()
     except ValueError:
         return Result.error("Unexpected non-JSON response", url=SHOW_URL)
+    if not isinstance(data, dict):
+        return Result.error("Unexpected response format", url=SHOW_URL)
 
     if data.get("ThrottleStatus") == 1:
         return Result.error("Throttled by Microsoft, retry later", url=SHOW_URL)

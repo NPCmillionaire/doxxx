@@ -34,3 +34,19 @@ def test_run_phone_module_batch_marks_results_as_phone():
 def test_phone_categories_load_from_phone_scan():
     cats = load_phone_categories()
     assert all("phone_scan" in str(p) for p in cats.values())
+
+
+def test_phone_result_csv_debug_and_skipped_reason():
+    r = Result.taken(
+        username="+12125550143",
+        site_name="Numberinfo",
+        category="Info",
+        is_phone=True,
+    )
+    csv_line = r.to_csv()
+    assert "Numberinfo" in csv_line
+    assert "Registered" in csv_line
+    assert 'is_phone: "True"' in r.debug()
+
+    skipped = Result.skipped(is_phone=True)
+    assert "SMS" in skipped.get_reason()

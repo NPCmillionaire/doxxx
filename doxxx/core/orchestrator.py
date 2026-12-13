@@ -1,4 +1,5 @@
 import asyncio
+import contextvars
 import inspect
 import concurrent.futures
 from pathlib import Path
@@ -21,6 +22,7 @@ from doxxx.core.helpers import (
     get_global_timeout,
 )
 from doxxx.core import limits
+from doxxx.core.proxy import run_with_proxy_retry
 from doxxx.core.result import Result
 from doxxx.core.terminal import scanning_description
 
@@ -63,21 +65,23 @@ async def _async_worker(
         if not configs.allow_loud and is_loud(site_name):
             return Result.skipped().update(**params)
 
-        try:
-            module_timeout = (get_global_timeout() or 15.0) + 10.0
-            if inspect.iscoroutinefunction(func):
-                result = await asyncio.wait_for(func(username), timeout=module_timeout)
-            else:
+        async def _execute_once() -> Result:
+            try:
+                module_timeout = (get_global_timeout() or 15.0) + 10.0
+                if inspect.iscoroutinefunction(func):
+                    return await asyncio.wait_for(func(username), timeout=module_timeout)
                 loop = asyncio.get_running_loop()
-                result = await asyncio.wait_for(
-                    loop.run_in_executor(_shared_executor, func, username),
-                    timeout=module_timeout
+                ctx = contextvars.copy_context()
+                return await asyncio.wait_for(
+                    loop.run_in_executor(_shared_executor, ctx.run, func, username),
+                    timeout=module_timeout,
                 )
-        except asyncio.TimeoutError:
-            result = Result.error(f"Module execution timed out after {module_timeout}s")
-        except Exception as e:
-            result = Result.error(e)
+            except asyncio.TimeoutError:
+                return Result.error(f"Module execution timed out after {module_timeout}s")
+            except Exception as e:
+                return Result.error(e)
 
+        result = await run_with_proxy_retry(site_name, _execute_once)
         return result.update(**params)
 
 

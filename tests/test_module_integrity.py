@@ -15,7 +15,7 @@ def test_no_duplicate_normalized_module_names():
     """
     root = _get_project_root()
 
-    for scan_type in ["user_scan", "email_scan"]:
+    for scan_type in ["user_scan", "email_scan", "phone_scan"]:
         base_dir = root / "doxxx" / scan_type
         assert base_dir.exists(), f"Directory not found: {base_dir}"
 
@@ -43,7 +43,7 @@ def test_no_duplicate_validator_functions():
     """
     root = _get_project_root()
 
-    for scan_type in ["user_scan", "email_scan"]:
+    for scan_type in ["user_scan", "email_scan", "phone_scan"]:
         base_dir = root / "doxxx" / scan_type
         validator_map = defaultdict(list)
 

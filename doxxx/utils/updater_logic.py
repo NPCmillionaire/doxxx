@@ -12,7 +12,7 @@ C = Fore.CYAN
 Y = Fore.YELLOW
 X = Fore.RESET
 
-VERSION_URL = "https://raw.githubusercontent.com/NPCmillionaire/doxxx/main/doxxx/version.json"
+VERSION_URL = "https://raw.githubusercontent.com/legitbizXYZ/doxxx/main/doxxx/version.json"
 
 
 def check_for_updates():

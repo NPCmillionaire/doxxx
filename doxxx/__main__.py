@@ -22,7 +22,18 @@ from doxxx.cli.theme import (
     print_scan_summary,
     print_status_line,
 )
-from doxxx.cli.tips import print_loud_skip_tip, print_proxy_tip, print_web_app_tip
+from doxxx.cli.proxy_cli import (
+    PROXY_STRATEGIES,
+    configure_scan_proxies,
+    run_proxy_subcommand,
+)
+from doxxx.cli.tips import (
+    print_loud_skip_tip,
+    print_phone_exposure_summary,
+    print_proxy_summary,
+    print_proxy_tip,
+    print_web_app_tip,
+)
 from doxxx.core import formatter
 from doxxx.core.cross_scan import (
     DEFAULT_DEPTH,
@@ -42,13 +53,12 @@ from doxxx.core.helpers import (
     find_module,
     find_phone_module,
     load_phone_categories,
-    get_proxy_count,
+    get_proxy_manager,
     get_site_name,
     is_loud,
     is_valid_email,
     load_categories,
     load_modules,
-    set_proxy_manager,
     find_category,
     EMAIL_DOMAIN_SCOPES,
     parse_email_domain_scopes,
@@ -68,7 +78,12 @@ from doxxx.core.loud_prompt import check_loud_module_permission
 from doxxx.core import limits
 from doxxx.core.patterns import expand_patterns_random, count_patterns
 from doxxx.core.terminal import strip_terminal_controls
-from doxxx.core.phone import detect_target_kind, normalize_phone
+from doxxx.core.phone import (
+    DEFAULT_REGION,
+    detect_target_kind,
+    normalize_phone,
+    normalize_region,
+)
 from doxxx.core.phone_orchestrator import (
     run_phone_category_batch,
     run_phone_full_batch,
@@ -109,18 +124,23 @@ def resolve_target(args) -> tuple:
         ("phone", args.phone),
     ]
     given = [(kind, value) for kind, value in flags if value]
+    has_file = any(
+        getattr(args, attr, None)
+        for attr in ("username_file", "email_file", "phone_file")
+    )
     kind: str
     value: str
-    if args.target and given:
+    region = normalize_region(getattr(args, "region", None))
+    if args.target and (given or has_file):
         raise ValueError("use either a positional target or a target flag, not both")
     if args.target:
-        kind, value = detect_target_kind(args.target)
+        kind, value = detect_target_kind(args.target, region=region)
     elif given:
         kind, value = given[0]
     else:
         return None, None
     if kind == "phone":
-        normalized = normalize_phone(value)
+        normalized = normalize_phone(value, region=region)
         if not normalized:
             raise ValueError(f"Invalid phone number: {value}")
         value = normalized
@@ -136,6 +156,9 @@ def _csv_names(value) -> tuple:
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "proxy":
+        sys.exit(run_proxy_subcommand(sys.argv[2:]))
+
     if "--only-found" in sys.argv:
         print(f"{Fore.YELLOW}[!] The '--only-found' flag is deprecated and has been removed.{Style.RESET_ALL}")
         print(f"{Fore.YELLOW}[!] Showing only found modules is now the DEFAULT behavior.{Style.RESET_ALL}")
@@ -171,6 +194,12 @@ def main():
         "-pf", "--phone-file", help="File containing phone numbers (one per line)"
     )
 
+    target_section.add_argument(
+        "--region",
+        default=DEFAULT_REGION,
+        metavar="CC",
+        help="Default ISO-2 country code for national-format phone numbers (default: US, e.g. GB, CA, DE)",
+    )
     target_section.add_argument(
         "--email-domains",
         help="Generate emails from username input using named provider scopes (comma-separated)",
@@ -239,15 +268,49 @@ def main():
         "-d", "--delay", type=_arg_type(limits.check_delay), default=0, help="Delay between requests"
     )
     network_section.add_argument(
+        "--proxy",
+        action="append",
+        metavar="URL",
+        help="Proxy URL or host:port[:user:pass] (repeatable or comma-separated)",
+    )
+    network_section.add_argument(
         "-P",
         "--proxy-file",
         type=str,
-        help="Path to proxy list file (one proxy per line)",
+        help="Path to proxy list file (one proxy per line; supports host:port:user:pass)",
+    )
+    network_section.add_argument(
+        "--use-proxies",
+        action="store_true",
+        help="Use saved proxy pool from ~/.config/doxxx/proxies.txt (manage via 'doxxx proxy')",
+    )
+    network_section.add_argument(
+        "--tor",
+        action="store_true",
+        help="Route scans through local Tor SOCKS5 proxy (socks5h://127.0.0.1:9050)",
     )
     network_section.add_argument(
         "--validate-proxies",
         action="store_true",
-        help="Check that proxies are reachable before scanning",
+        help="Test proxies before scanning, drop dead ones, and sort fastest-first",
+    )
+    network_section.add_argument(
+        "--proxy-retries",
+        type=_arg_type(limits.check_proxy_retries),
+        default=None,
+        metavar="N",
+        help=f"Retry blocked/errored modules on a different proxy (0-{limits.MAX_PROXY_RETRIES}, default: 2 for pools / 1 for single)",
+    )
+    network_section.add_argument(
+        "--proxy-strategy",
+        choices=list(PROXY_STRATEGIES),
+        default="smart",
+        help="Proxy selection strategy: smart (latency + cooldown), round-robin, or random",
+    )
+    network_section.add_argument(
+        "--proxy-fallback",
+        action="store_true",
+        help="Fall back to direct IP if all proxies fail for a module (off by default: fail-closed)",
     )
 
     pivot_section = parser.add_argument_group("cross-scan & intelligence")
@@ -302,6 +365,12 @@ def main():
         help="List all available modules for email scanning",
     )
     util_section.add_argument(
+        "-lp",
+        "--list-phone",
+        action="store_true",
+        help="List all available modules for phone scanning",
+    )
+    util_section.add_argument(
         "--list-email-domains",
         action="store_true",
         help="List available email provider domain scopes",
@@ -310,10 +379,6 @@ def main():
     util_section.add_argument("--version", action="store_true", help="Print version")
 
     args = parser.parse_args()
-
-    if args.timeout is not None:
-        from doxxx.core.helpers import set_global_timeout
-        set_global_timeout(args.timeout)
 
     if args.concurrency is not None:
         from doxxx.core.email_orchestrator import set_concurrency as set_email_concurrency
@@ -341,8 +406,19 @@ def main():
         console.print()
         return
 
-    if args.list_user or args.list_email:
-        categories = load_categories(args.list_email, args.no_nsfw)
+    if args.list_user or args.list_email or args.list_phone:
+        if args.list_phone:
+            categories = load_phone_categories(args.no_nsfw)
+            list_kind = "phone"
+            scan_label = "Phone"
+        elif args.list_email:
+            categories = load_categories(True, args.no_nsfw)
+            list_kind = "email"
+            scan_label = "Email"
+        else:
+            categories = load_categories(False, args.no_nsfw)
+            list_kind = "user"
+            scan_label = "Username"
         sorted_cats = sorted(categories.items(), key=lambda x: x[0].lower())
         try:
             import math
@@ -376,7 +452,7 @@ def main():
                         if idx < total:
                             mod = sorted_mods[idx]
                             name = get_site_name(mod)
-                            loud = f" [{ROSE}](loud)[/{ROSE}]" if is_loud(name, is_email=args.list_email) else ""
+                            loud = f" [{ROSE}](loud)[/{ROSE}]" if is_loud(name, kind=list_kind) else ""
                             row_cells.append(f"[{DIM}]·[/{DIM}] [{FG}]{name}[/{FG}]{loud}")
                         else:
                             row_cells.append("")
@@ -392,7 +468,6 @@ def main():
                 )
                 cat_panels.append(p)
 
-            scan_label = "Email" if args.list_email else "Username"
             console.print(
                 f"\n  [bold {EMERALD}]▄▄[/bold {EMERALD}] [bold {FG}]{scan_label} Modules[/bold {FG}] "
                 f"[{DIM}]({total_modules} modules across {len(categories)} categories)[/{DIM}]\n"
@@ -415,11 +490,12 @@ def main():
                 print(f"\n── {cat_name.upper()} ──")
                 for module in sorted_mods:
                     name = get_site_name(module)
-                    loud = " (loud)" if is_loud(name, is_email=args.list_email) else ""
+                    loud = " (loud)" if is_loud(name, kind=list_kind) else ""
                     print(f"  · {name}{loud}")
         return
 
     try:
+        phone_region = normalize_region(args.region)
         target_kind, target_value = resolve_target(args)
     except ValueError as e:
         print(f"{R}[✘] Error: {e}{X}")
@@ -472,40 +548,13 @@ def main():
             print(f"\n{Fore.RED}[✘] Specify output format using -f (json, csv, pdf) or use a known file extension.{Style.RESET_ALL}")
             sys.exit(1)
 
-    # Initialize proxy manager if proxy file is provided
-    if args.proxy_file:
-        try:
-            # Validate proxies if flag is set
-            if args.validate_proxies:
-                print(f"{C}[*] Validating proxies from {args.proxy_file}...{X}")
-                from doxxx.core.helpers import ProxyManager, validate_proxies
+    # Initialize proxy manager before applying global scan timeout so
+    # --validate-proxies keeps its own capped probe timeout.
+    has_proxy = configure_scan_proxies(args)
 
-                # Load proxies first
-                temp_manager = ProxyManager(args.proxy_file)
-                all_proxies = temp_manager.proxies
-                print(f"{C}[*] Testing {len(all_proxies)} proxies...{X}")
-
-                # Validate them
-                working_proxies = validate_proxies(all_proxies)
-
-                if not working_proxies:
-                    print(f"{R}[✘] No reachable proxies found{X}")
-                    sys.exit(1)
-
-                print(
-                    f"{G}[+] Found {len(working_proxies)} reachable proxies out of {len(all_proxies)}{X}"
-                )
-
-                set_proxy_manager(proxies=working_proxies)
-                proxy_count = get_proxy_count()
-                print(f"{G}[+] Using {proxy_count} reachable proxies{X}")
-            else:
-                set_proxy_manager(args.proxy_file)
-                proxy_count = get_proxy_count()
-                print(f"{G}[+] Loaded {proxy_count} proxies from {args.proxy_file}{X}")
-        except Exception as e:
-            print(f"{R}[✘] Error loading proxies: {e}{X}")
-            sys.exit(1)
+    if args.timeout is not None:
+        from doxxx.core.helpers import set_global_timeout
+        set_global_timeout(args.timeout)
 
     check_for_updates()
     if not args.no_banner:
@@ -522,13 +571,16 @@ def main():
                         line = line.strip()
                         if not line or line.startswith("#"):
                             continue
-                        normalized = normalize_phone(line)
+                        normalized = normalize_phone(line, region=phone_region)
                         if normalized:
                             phone_targets.append(normalized)
                         else:
                             print(f"{Y}[!] Skipping invalid phone number: {line}{X}")
             except FileNotFoundError:
                 print(f"{R}[✘] Error: File not found: {args.phone_file}{X}")
+                sys.exit(1)
+            except Exception as e:
+                print(f"{R}[✘] Error reading phone file: {e}{X}")
                 sys.exit(1)
             if not phone_targets:
                 print(f"{R}[✘] Error: No valid phone numbers found in {args.phone_file}{X}")
@@ -667,12 +719,14 @@ def main():
             print(f"{Y}[i] Use it independently{X}")
             sys.exit(1)
     else:
+        kind_label = "Phone" if is_phone else ("Email" if is_email else "User")
+        kind_lower = kind_label.lower()
         if args.module:
             raw_module_str = ",".join(args.module) if isinstance(args.module, list) else args.module
             requested_modules = [m.strip() for m in raw_module_str.split(",") if m.strip()]
             
             if not requested_modules:
-                print(R + f"[✘] Error: No valid {'email' if is_email else 'user'} modules specified." + Style.RESET_ALL)
+                print(R + f"[✘] Error: No valid {kind_lower} modules specified." + Style.RESET_ALL)
                 sys.exit(1)
 
             for m in requested_modules:
@@ -683,7 +737,7 @@ def main():
                 if not found:
                     print(
                         R
-                        + f"[✘] Error: {'Email' if is_email else 'User'} module '{m}' not found."
+                        + f"[✘] Error: {kind_label} module '{m}' not found."
                         + Style.RESET_ALL
                     )
                     sys.exit(1)
@@ -693,7 +747,7 @@ def main():
             requested_categories = [c.strip() for c in raw_category_str.split(",") if c.strip()]
             
             if not requested_categories:
-                print(R + f"[✘] Error: No valid {'email' if is_email else 'user'} categories specified." + Style.RESET_ALL)
+                print(R + f"[✘] Error: No valid {kind_lower} categories specified." + Style.RESET_ALL)
                 sys.exit(1)
 
             categories_dict = (
@@ -706,7 +760,7 @@ def main():
                 if not cat_path:
                     print(
                         R
-                        + f"[✘] Error: {'Email' if is_email else 'User'} category '{c}' not found."
+                        + f"[✘] Error: {kind_label} category '{c}' not found."
                         + Style.RESET_ALL
                     )
                     sys.exit(1)
@@ -739,15 +793,17 @@ def main():
                 else run_email_module_batch if is_email else run_user_module
             )
             modules_to_run = []
+            scan_kind = "phone" if is_phone else ("email" if is_email else "user")
             for module in validated_modules:
                 site_name = get_site_name(module)
-                if not config.allow_loud and not is_phone and is_loud(site_name, is_email):
+                if not config.allow_loud and is_loud(site_name, kind=scan_kind):
                     if not check_loud_module_permission(site_name, target):
                         skipped = Result.skipped().update(
                             site_name=site_name,
                             username=target,
                             category=find_category(module) or "Unknown",
                             is_email=is_email,
+                            is_phone=is_phone,
                         )
                         skipped.show(config)
                         target_results.append(skipped)
@@ -818,7 +874,7 @@ def main():
         for r in results:
             t = getattr(r, "seed_target", None)
             if not t:
-                t = getattr(r, "email", None) if is_email else getattr(r, "username", None)
+                t = getattr(r, "username", None)
             if not t:
                 t = targets_found[0] if targets_found else "Target"
             if t not in target_to_results:
@@ -843,7 +899,7 @@ def main():
 
             if is_pdf_export:
                 version_str, _ = load_local_version()
-                scan_type_str = "Email" if is_email else "Username"
+                scan_type_str = "Phone" if is_phone else ("Email" if is_email else "Username")
                 if args.cross_scan:
                     scan_type_str = f"Cross-Scan ({scan_type_str})"
 
@@ -931,8 +987,13 @@ def main():
         elapsed_seconds=elapsed,
         show_all=config.show_all,
     )
+    if is_phone:
+        print_phone_exposure_summary(results)
     print_loud_skip_tip(total_skipped)
-    print_proxy_tip(results, has_proxy=bool(args.proxy_file))
+    proxy_mgr = get_proxy_manager()
+    if proxy_mgr is not None:
+        print_proxy_summary(proxy_mgr.stats())
+    print_proxy_tip(results, has_proxy=has_proxy)
     print_web_app_tip()
 
 if __name__ == "__main__":

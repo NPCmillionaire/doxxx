@@ -3,7 +3,7 @@ import sys
 from colorama import Fore
 
 # doxxx is not on PyPI (the "doxxx" name there is not ours); update from the fork.
-GIT_URL = "git+https://github.com/NPCmillionaire/doxxx.git"
+GIT_URL = "git+https://github.com/legitbizXYZ/doxxx.git"
 
 def get_version(package_name):
     try:

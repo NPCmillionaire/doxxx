@@ -33,7 +33,7 @@ from doxxx.core.email_orchestrator import (
     run_email_module_batch,
     set_concurrency as set_email_concurrency,
 )
-from doxxx.core.phone import normalize_phone
+from doxxx.core.phone import normalize_phone, normalize_region
 from doxxx.core.phone_orchestrator import (
     run_phone_category_batch,
     run_phone_full_batch,
@@ -158,7 +158,8 @@ async def execute_scan(
     if not target:
         raise ValueError(f"Missing '{target_key}' argument")
     if kind == "phone":
-        normalized = normalize_phone(target)
+        region = normalize_region(arguments.get("region"))
+        normalized = normalize_phone(target, region=region)
         if not normalized:
             raise ValueError(f"Invalid phone number: {target}")
         target = normalized
@@ -271,6 +272,7 @@ async def execute_scan(
         envelope["errored_sites"] = [
             r.site_name for r in errors if r.site_name
         ]
+        envelope["error_details"] = json.loads(into_json(errors))
 
     logger.info(f"Found {len(found)} total valid results.")
     return [types.TextContent(type="text", text=json.dumps(envelope, indent=2))]

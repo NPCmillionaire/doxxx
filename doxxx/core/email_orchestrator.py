@@ -17,6 +17,7 @@ from doxxx.core.helpers import (
     get_global_timeout,
 )
 from doxxx.core import limits
+from doxxx.core.proxy import run_with_proxy_retry
 from doxxx.core.result import Result
 from doxxx.core.terminal import scanning_description
 
@@ -93,22 +94,25 @@ async def _async_worker(
         if not configs.allow_loud and is_loud(site_name, kind=kind):
             return Result.skipped().update(**params)
 
-        try:
-            import inspect
-            module_timeout = (get_global_timeout() or 15.0) + 10.0
-            # Validators with an optional loud step take the scan policy as an argument
-            kwargs = {}
-            if "allow_loud" in inspect.signature(func).parameters:
-                kwargs["allow_loud"] = configs.allow_loud
-            if inspect.iscoroutinefunction(func):
-                result = await asyncio.wait_for(func(email, **kwargs), timeout=module_timeout)
-            else:
-                result = await asyncio.wait_for(asyncio.to_thread(func, email, **kwargs), timeout=module_timeout)
-        except asyncio.TimeoutError:
-            result = Result.error(f"Module execution timed out after {module_timeout}s")
-        except Exception as e:
-            result = Result.error(e)
+        async def _execute_once() -> Result:
+            try:
+                import inspect
+                module_timeout = (get_global_timeout() or 15.0) + 10.0
+                # Validators with an optional loud step take the scan policy as an argument
+                kwargs = {}
+                if "allow_loud" in inspect.signature(func).parameters:
+                    kwargs["allow_loud"] = configs.allow_loud
+                if inspect.iscoroutinefunction(func):
+                    return await asyncio.wait_for(func(email, **kwargs), timeout=module_timeout)
+                return await asyncio.wait_for(
+                    asyncio.to_thread(func, email, **kwargs), timeout=module_timeout
+                )
+            except asyncio.TimeoutError:
+                return Result.error(f"Module execution timed out after {module_timeout}s")
+            except Exception as e:
+                return Result.error(e)
 
+        result = await run_with_proxy_retry(site_name, _execute_once)
         return result.update(**params)
 
 

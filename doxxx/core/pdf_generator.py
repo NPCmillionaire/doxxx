@@ -568,7 +568,7 @@ def generate_pdf_report(
             else "#111111"
         )
         url_text = truncate(hit.get("url", "N/A"), 100)
-        target_val = html.escape(str(hit.get("email") or hit.get("username") or ""))
+        target_val = html.escape(str(hit.get("email") or hit.get("phone") or hit.get("username") or ""))
 
         if is_cross_scan:
             table_data.append(
@@ -663,7 +663,7 @@ def generate_pdf_report(
 
         for hit, meta in hits_with_meta:
             site_title = html.escape(str(hit.get('site_name', '')))
-            target_val = html.escape(str(hit.get("email") or hit.get("username") or ""))
+            target_val = html.escape(str(hit.get("email") or hit.get("phone") or hit.get("username") or ""))
             if is_cross_scan and target_val:
                 site_title += f" ({target_val})"
 
@@ -719,6 +719,78 @@ def generate_pdf_report(
 
             elements.append(KeepTogether(block_table))
             elements.append(Spacer(1, 10))
+
+    # Exposure & Opt-Out Directory (for people-search checks carrying opt_out / manual links)
+    exposure_rows = []
+    for r in raw_results:
+        extra = r.get("extra")
+        if not isinstance(extra, dict):
+            continue
+        opt_out = extra.get("opt_out")
+        manual = extra.get("check_manually") or r.get("url")
+        if opt_out or extra.get("check_manually"):
+            exposure_rows.append((r, str(manual or ""), str(opt_out or "")))
+
+    if exposure_rows:
+        elements.append(
+            Paragraph("EXPOSURE & OPT-OUT DIRECTORY", section_title_style)
+        )
+        exp_table_data = [
+            [
+                Paragraph("<font size=8 name='Helvetica-Bold' color='#374151'>PLATFORM</font>", normal_style),
+                Paragraph("<font size=8 name='Helvetica-Bold' color='#374151'>STATUS</font>", normal_style),
+                Paragraph("<font size=8 name='Helvetica-Bold' color='#374151'>LISTING / MANUAL CHECK</font>", normal_style),
+                Paragraph("<font size=8 name='Helvetica-Bold' color='#374151'>OPT-OUT / REMOVAL</font>", normal_style),
+            ]
+        ]
+        for r, manual_url, opt_out_url in exposure_rows:
+            st = str(r.get("status", "Unknown"))
+            st_lower = st.lower()
+            st_color = (
+                "#16a34a"
+                if st_lower in ("found", "registered", "taken")
+                else ("#d97706" if st_lower == "error" else "#6b7280")
+            )
+            st_label = "Manual check" if st_lower == "error" else st
+            exp_table_data.append(
+                [
+                    Paragraph(
+                        f"<font size=8>{html.escape(str(r.get('site_name', '')))}</font>",
+                        normal_style,
+                    ),
+                    Paragraph(
+                        f"<font size=8 color='{st_color}'>{html.escape(st_label)}</font>",
+                        normal_style,
+                    ),
+                    Paragraph(
+                        f"<font size=7 color='#2563eb'>{html.escape(truncate(manual_url, 80))}</font>",
+                        normal_style,
+                    ),
+                    Paragraph(
+                        f"<font size=7 color='#059669'>{html.escape(truncate(opt_out_url, 80))}</font>",
+                        normal_style,
+                    ),
+                ]
+            )
+        exp_table = Table(
+            exp_table_data,
+            colWidths=[1.4 * inch, 1.0 * inch, 2.4 * inch, 2.4 * inch],
+            repeatRows=1,
+        )
+        exp_table.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f3f4f6")),
+                    ("BOX", (0, 0), (-1, -1), 1, colors.HexColor("#e5e7eb")),
+                    ("INNERGRID", (0, 0), (-1, -1), 1, colors.HexColor("#e5e7eb")),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("BOTTOMPADDING", (0, 0), (-1, 0), 5),
+                    ("TOPPADDING", (0, 0), (-1, 0), 5),
+                ]
+            )
+        )
+        elements.append(exp_table)
+        elements.append(Spacer(1, 10))
 
     doc.build(elements)
     buffer.seek(0)

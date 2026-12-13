@@ -429,3 +429,38 @@ async def test_module_without_any_validator_still_errors(cups7_stub):
 
     assert result.status == Status.ERROR
     assert "not found" in result.get_reason()
+
+
+@pytest.mark.anyio
+async def test_engine_check_detects_phone_scan_module():
+    mod = ModuleType("stubphone")
+    mod.__file__ = "/some/path/phone_scan/stubcat/stubphone.py"
+    mod.validate_stubphone = AsyncMock(return_value=Result.taken())
+
+    result = await engine.check(mod, "+12125550143")
+
+    assert result.is_phone is True
+    assert result.is_email is False
+    assert result.category == "Phone"
+    assert result.to_dict()["phone"] == "+12125550143"
+
+
+@pytest.mark.anyio
+async def test_engine_check_category_and_all_phone(monkeypatch):
+    mod = ModuleType("stubphone")
+    mod.__file__ = "/some/path/phone_scan/info/stubphone.py"
+    mod.validate_stubphone = AsyncMock(return_value=Result.taken())
+
+    monkeypatch.setattr(engine, "load_phone_categories", lambda no_nsfw=False: {"info": "/fake"})
+    monkeypatch.setattr(engine, "load_modules", lambda path: [mod])
+
+    cat_results = await engine.check_category("info", "+12125550143", kind="phone")
+    assert len(cat_results) == 1
+    assert cat_results[0].is_phone is True
+
+    all_results = await engine.check_all("+12125550143", kind="phone")
+    assert len(all_results) == 1
+    assert all_results[0].is_phone is True
+
+    with pytest.raises(ValueError, match="phone_scan"):
+        await engine.check_category("missing", "+12125550143", kind="phone")

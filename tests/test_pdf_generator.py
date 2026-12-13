@@ -318,3 +318,28 @@ def test_pdf_fetches_loopback_media_and_redirect_blocked():
         thread.join()
 
 
+@pytest.mark.skipif(not REPORTLAB_AVAILABLE, reason="ReportLab not installed")
+def test_pdf_phone_scan_includes_opt_out_directory():
+    hit = Result.taken(
+        username="+12125550143",
+        site_name="Numberinfo",
+        category="Info",
+        extra={"country": "US", "region": "New York, NY"},
+        is_phone=True,
+    )
+    exposure = Result.error(
+        "Blocked by bot challenge, check manually",
+        username="+12125550143",
+        site_name="Whitepages",
+        category="People_search",
+        url="https://www.whitepages.com/phone/1-212-555-0143",
+        extra={
+            "check_manually": "https://www.whitepages.com/phone/1-212-555-0143",
+            "opt_out": "https://www.whitepages.com/suppression-requests",
+        },
+        is_phone=True,
+    )
+    pdf_bytes = generate_pdf_report("+12125550143", "Phone", [hit, exposure], include_media=False)
+    assert pdf_bytes.startswith(b"%PDF-")
+
+

@@ -38,6 +38,9 @@ MAX_CROSS_SWEEP = 20
 # multiplying past it.
 MAX_CROSS_CALLS = 4000
 
+# Max automatic proxy rotation retries per module on block/transport errors.
+MAX_PROXY_RETRIES = 5
+
 
 def check_int(name: str, value: Any, minimum: int, maximum: Optional[int] = None) -> int:
     """Return ``value`` as an int in ``[minimum, maximum]``.
@@ -109,3 +112,8 @@ def check_cross_depth(value: Any) -> int:
 def check_cross_sweep(value: Any) -> int:
     """Targets swept against every module; 0 disables sweeping."""
     return check_int("cross sweep", value, 0, MAX_CROSS_SWEEP)
+
+
+def check_proxy_retries(value: Any) -> int:
+    """Proxy rotation retries per failed module; 0 disables retries."""
+    return check_int("proxy retries", value, 0, MAX_PROXY_RETRIES)
