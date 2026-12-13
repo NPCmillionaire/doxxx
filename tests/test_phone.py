@@ -184,3 +184,25 @@ def test_site_name_override_round_trips_to_module():
         found = find_phone_module(query)
         assert len(found) == 1, query
         assert get_site_name(found[0]) == "ENUM DNS"
+
+
+@pytest.mark.anyio
+async def test_cloudflare_passive_bot_script_is_not_a_challenge():
+    # Cloudflare injects /cdn-cgi/challenge-platform/ JS into ordinary pages;
+    # a real not-found page carrying it must still read as Not Listed.
+    body = (
+        "<script>var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=1'</script>"
+        "<h1>No results found</h1>"
+    )
+    with patch(
+        "doxxx.core.phone_exposure.impersonate_request_async",
+        new=AsyncMock(return_value=SimpleNamespace(status_code=404, text=body)),
+    ):
+        res = await check_people_search_exposure(
+            "+12125550143",
+            url_builder=lambda a, b, c: f"https://example.test/{a}{b}{c}",
+            opt_out_url="https://example.test/optout",
+            not_found_markers=("no results found",),
+            found_markers=("possible relatives",),
+        )
+    assert res.status == Status.AVAILABLE

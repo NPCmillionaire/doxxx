@@ -12,6 +12,7 @@ NOT_FOUND_MARKERS = (
     "we didn't find any results",
     "no results found",
     "sorry, we couldn't find",
+    "did not match any results",
 )
 FOUND_MARKERS = (
     "possible owner",
