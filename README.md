@@ -56,6 +56,20 @@ doxxx -e johndoe@gmail.com               # single email scan
 doxxx -u johndoe --email-domains global  # probe username across provider domains
 ```
 
+### Phone Numbers & Auto-Detected Targets
+
+```bash
+doxxx -ph "+1 212 555 0143"              # phone scan (number info + exposure checks)
+doxxx -pf phones.txt                     # bulk phone scan
+doxxx johndoe@gmail.com                  # bare target: type detected automatically
+doxxx "+1 212 555 0143"                  # → phone
+doxxx @johndoe                           # leading @ forces a username scan
+```
+
+Phone modules live in `doxxx/phone_scan/`. People-search modules report only
+whether a listing exists, its URL and the site's opt-out link — never the
+listing's contents — and return an error rather than bypassing bot challenges.
+
 ### 2. Cross-Scan & Pivot Intelligence
 
 | Pivot Direction | What it Mines |

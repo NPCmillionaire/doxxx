@@ -11,7 +11,9 @@ from doxxx.core import limits
 from doxxx.core.formatter import into_json
 from doxxx.core.helpers import (
     find_module,
+    find_phone_module,
     load_categories,
+    load_phone_categories,
     load_modules,
     get_site_name,
     ScanConfig,
@@ -30,6 +32,12 @@ from doxxx.core.email_orchestrator import (
     run_email_category_batch,
     run_email_module_batch,
     set_concurrency as set_email_concurrency,
+)
+from doxxx.core.phone import normalize_phone
+from doxxx.core.phone_orchestrator import (
+    run_phone_category_batch,
+    run_phone_full_batch,
+    run_phone_module_batch,
 )
 from doxxx.core.result import Status
 
@@ -69,16 +77,30 @@ async def _run_in_thread(func: Any, *args: Any) -> Any:
                 raise
 
 
-def _module_names(is_email: bool, no_nsfw: bool) -> list[str]:
+def _categories(is_email: bool, no_nsfw: bool, kind: str | None = None) -> dict:
+    if kind == "phone":
+        return load_phone_categories(no_nsfw)
+    return load_categories(is_email, no_nsfw)
+
+
+def _find(name: str, is_email: bool, no_nsfw: bool, kind: str | None = None) -> list:
+    if kind == "phone":
+        return find_phone_module(name, no_nsfw=no_nsfw)
+    return find_module(name, is_email=is_email, no_nsfw=no_nsfw)
+
+
+def _module_names(is_email: bool, no_nsfw: bool, kind: str | None = None) -> list[str]:
     """Return every loadable module name for the scan type, as passed to 'module'."""
     return sorted(
         module.__name__.split(".")[-1]
-        for category_path in load_categories(is_email, no_nsfw).values()
+        for category_path in _categories(is_email, no_nsfw, kind).values()
         for module in load_modules(category_path)
     )
 
 
-def _unknown_scope_error(kind: str, name: str, valid: list[str], is_email: bool) -> ValueError:
+def _unknown_scope_error(
+    kind: str, name: str, valid: list[str], is_email: bool, scan_kind: str | None = None
+) -> ValueError:
     """Build the error for a 'module' or 'category' value that matches nothing.
 
     A typo or a stale agent plan must not look like a scan with no findings,
@@ -86,7 +108,7 @@ def _unknown_scope_error(kind: str, name: str, valid: list[str], is_email: bool)
     choices (a different-case spelling first) and points at
     list_available_modules for the full listing.
     """
-    scan_type = "email" if is_email else "username"
+    scan_type = scan_kind or ("email" if is_email else "username")
     by_lower = {v.lower(): v for v in valid}
     same_case_insensitive = by_lower.get(name.lower())
     suggestions = [same_case_insensitive] if same_case_insensitive else []
@@ -102,7 +124,11 @@ def _unknown_scope_error(kind: str, name: str, valid: list[str], is_email: bool)
 
 
 def _validate_scope(
-    category: str | None, module_name: str | None, is_email: bool, no_nsfw: bool
+    category: str | None,
+    module_name: str | None,
+    is_email: bool,
+    no_nsfw: bool,
+    kind: str | None = None,
 ) -> None:
     """Reject a 'module' or 'category' value that does not resolve to anything.
 
@@ -111,22 +137,31 @@ def _validate_scope(
     scope never touches proxies, timeouts or concurrency.
     """
     if module_name:
-        if not find_module(module_name, is_email=is_email, no_nsfw=no_nsfw):
+        if not _find(module_name, is_email, no_nsfw, kind):
             raise _unknown_scope_error(
-                "module", module_name, _module_names(is_email, no_nsfw), is_email
+                "module", module_name, _module_names(is_email, no_nsfw, kind), is_email, kind
             )
     elif category:
-        categories = load_categories(is_email, no_nsfw)
+        categories = _categories(is_email, no_nsfw, kind)
         if category not in categories:
-            raise _unknown_scope_error("category", category, sorted(categories), is_email)
+            raise _unknown_scope_error(
+                "category", category, sorted(categories), is_email, kind
+            )
 
 
-async def execute_scan(arguments: dict, is_email: bool) -> list[types.TextContent]:
-    target_key = "email" if is_email else "username"
+async def execute_scan(
+    arguments: dict, is_email: bool, kind: str | None = None
+) -> list[types.TextContent]:
+    target_key = kind or ("email" if is_email else "username")
     target = arguments.get(target_key)
 
     if not target:
         raise ValueError(f"Missing '{target_key}' argument")
+    if kind == "phone":
+        normalized = normalize_phone(target)
+        if not normalized:
+            raise ValueError(f"Invalid phone number: {target}")
+        target = normalized
 
     category = arguments.get("category")
     module_name = arguments.get("module")
@@ -136,7 +171,8 @@ async def execute_scan(arguments: dict, is_email: bool) -> list[types.TextConten
     timeout = arguments.get("timeout")
     concurrency = arguments.get("concurrency")
 
-    cross_scan = arguments.get("cross_scan", False)
+    # Phone results expose no identifiers to pivot on
+    cross_scan = arguments.get("cross_scan", False) and kind != "phone"
     cross_links = arguments.get("cross_links", "all")
     cross_emails = arguments.get("cross_emails", "verified")
     cross_depth = arguments.get("cross_depth", 1)
@@ -158,9 +194,9 @@ async def execute_scan(arguments: dict, is_email: bool) -> list[types.TextConten
         module_name = module_name.replace(".", "_")
 
     # An unknown module or category is an error, not an empty scan
-    _validate_scope(category, module_name, is_email, no_nsfw)
+    _validate_scope(category, module_name, is_email, no_nsfw, kind)
 
-    logger.info(f"Executing {'email' if is_email else 'username'} scan for: {target}")
+    logger.info(f"Executing {target_key} scan for: {target}")
 
     config = ScanConfig(allow_loud=allow_loud, no_nsfw=no_nsfw, timeout=timeout)
 
@@ -189,7 +225,7 @@ async def execute_scan(arguments: dict, is_email: bool) -> list[types.TextConten
             # don't corrupt the JSON-RPC stdio stream
             with contextlib.redirect_stdout(sys.stderr):
                 results = await _run_in_thread(
-                    _run_scan, target, config, is_email, category, module_name
+                    _run_scan, target, config, is_email, category, module_name, kind
                 )
 
                 if cross_scan:
@@ -246,39 +282,57 @@ def _run_scan(
     is_email: bool,
     category: str | None,
     module_name: str | None,
+    kind: str | None = None,
 ) -> list:
     """Run the scan synchronously via the orchestrators (not engine.check*).
 
     The orchestrators enforce allow_loud, no_nsfw, and loud-module gating
     exactly as the CLI does.
     """
+    phone = kind == "phone"
     if module_name:
-        modules = find_module(module_name, is_email=is_email, no_nsfw=config.no_nsfw)
+        modules = _find(module_name, is_email, config.no_nsfw, kind)
         if not modules:
             raise _unknown_scope_error(
-                "module", module_name, _module_names(is_email, config.no_nsfw), is_email
+                "module", module_name, _module_names(is_email, config.no_nsfw, kind),
+                is_email, kind,
             )
-        fn = run_email_module_batch if is_email else run_user_module
+        fn = (
+            run_phone_module_batch
+            if phone
+            else run_email_module_batch if is_email else run_user_module
+        )
         return fn(modules, target, config)
     elif category:
-        cats = load_categories(is_email, config.no_nsfw)
+        cats = _categories(is_email, config.no_nsfw, kind)
         cat_path = cats.get(category)
         if not cat_path:
-            raise _unknown_scope_error("category", category, sorted(cats), is_email)
-        fn_cat = run_email_category_batch if is_email else run_user_category
+            raise _unknown_scope_error("category", category, sorted(cats), is_email, kind)
+        fn_cat = (
+            run_phone_category_batch
+            if phone
+            else run_email_category_batch if is_email else run_user_category
+        )
         return fn_cat(cat_path, target, config)
     else:
-        fn_full = run_email_full_batch if is_email else run_user_full
+        fn_full = (
+            run_phone_full_batch if phone else run_email_full_batch if is_email else run_user_full
+        )
         return fn_full(target, config)
 
 
 async def handle_list_available_modules(arguments: dict) -> list[types.TextContent]:
-    is_email = arguments.get("is_email", False)
+    scan_type = arguments.get("scan_type") or (
+        "email" if arguments.get("is_email", False) else "username"
+    )
+    if scan_type not in ("username", "email", "phone"):
+        raise ValueError(f"Unknown scan_type '{scan_type}'. Use username, email or phone.")
+    is_email = scan_type == "email"
     no_nsfw = arguments.get("no_nsfw", False)
-    categories = load_categories(is_email=is_email, no_nsfw=no_nsfw)
+    categories = _categories(is_email, no_nsfw, "phone" if scan_type == "phone" else None)
 
     output: dict[str, Any] = {
-        "scan_type": "email" if is_email else "username",
+        "scan_type": scan_type,
         "categories": {},
     }
 
@@ -299,6 +353,8 @@ async def call_tool(name: str, arguments: dict | None) -> list[types.TextContent
         return await execute_scan(arguments, is_email=False)
     elif name == "scan_email":
         return await execute_scan(arguments, is_email=True)
+    elif name == "scan_phone":
+        return await execute_scan(arguments, is_email=False, kind="phone")
     elif name == "list_available_modules":
         return await handle_list_available_modules(arguments)
     else:

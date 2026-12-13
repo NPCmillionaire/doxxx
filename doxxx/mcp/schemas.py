@@ -141,6 +141,17 @@ def get_tool_list() -> list[types.Tool]:
     email_props.update(basic_props)
     email_props.update(cross_scan_props)
 
+    phone_props: dict[str, Any] = {
+        "phone": {
+            "type": "string",
+            "description": (
+                "The phone number to scan, in E.164 (+15551234567) or US "
+                "national format."
+            ),
+        },
+    }
+    phone_props.update(basic_props)
+
     return [
         types.Tool(  # type: ignore[call-arg]
             name="scan_username",
@@ -169,6 +180,19 @@ def get_tool_list() -> list[types.Tool]:
             },
         ),
         types.Tool(  # type: ignore[call-arg]
+            name="scan_phone",
+            description=(
+                "Scans a phone number: offline number info (country, region, "
+                "carrier, line type) and people-search exposure checks that "
+                "report listing and opt-out URLs only, never listing contents."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": phone_props,
+                "required": ["phone"],
+            },
+        ),
+        types.Tool(  # type: ignore[call-arg]
             name="list_available_modules",
             description=(
                 "Lists all available categories and modules (sites) "
@@ -178,6 +202,14 @@ def get_tool_list() -> list[types.Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
+                    "scan_type": {
+                        "type": "string",
+                        "enum": ["username", "email", "phone"],
+                        "description": (
+                            "Which scan type's modules to list. Overrides "
+                            "is_email. Default: username."
+                        ),
+                    },
                     "is_email": {
                         "type": "boolean",
                         "description": (

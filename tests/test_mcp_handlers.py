@@ -391,3 +391,45 @@ async def test_cancelling_mcp_cross_scan_defers_cleanup(monkeypatch):
         "late_proxy": "http://127.0.0.1:12345",
         "stdout_restored": False,
     }
+
+
+def test_tool_list_includes_scan_phone():
+    from doxxx.mcp.schemas import get_tool_list
+
+    tools = {t.name: t for t in get_tool_list()}
+    assert "scan_phone" in tools
+    assert tools["scan_phone"].inputSchema["required"] == ["phone"]
+    assert "cross_scan" not in tools["scan_phone"].inputSchema["properties"]
+
+
+@pytest.mark.anyio
+async def test_scan_phone_runs_phone_modules_offline():
+    import json
+
+    out = await call_tool("scan_phone", {"phone": "(212) 555-0143", "module": "numberinfo"})
+    envelope = json.loads(out[0].text)
+    assert envelope["summary"]["found"] == 1
+    assert envelope["results"][0]["phone"] == "+12125550143"
+    assert envelope["results"][0]["extra"]["country"] == "US"
+
+
+@pytest.mark.anyio
+async def test_scan_phone_invalid_number():
+    with pytest.raises(ValueError, match="Invalid phone number"):
+        await call_tool("scan_phone", {"phone": "+1 000"})
+
+
+@pytest.mark.anyio
+async def test_scan_phone_unknown_module_is_an_error():
+    with pytest.raises(ValueError, match="Unknown phone module 'github'"):
+        await call_tool("scan_phone", {"phone": "+12125550143", "module": "github"})
+
+
+@pytest.mark.anyio
+async def test_list_available_modules_phone():
+    import json
+
+    out = await call_tool("list_available_modules", {"scan_type": "phone"})
+    data = json.loads(out[0].text)
+    assert data["scan_type"] == "phone"
+    assert "info" in data["categories"]

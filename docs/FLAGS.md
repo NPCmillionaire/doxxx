@@ -2,10 +2,13 @@
 
 | Flag                        | Description                                                 |
 | --------------------------- | ----------------------------------------------------------- |
+| `TARGET` (positional)       | Email, phone number or username; type is detected automatically (`a@b.com` → email, `+1 555…`/digits → phone, else username; a leading `@` forces username). Cannot be combined with a target flag |
 | `-u, --username USERNAME`   | Scan a single username across platforms                     |
 | `-e, --email EMAIL`         | Scan a single email across platforms                        |
 | `-uf, --username-file FILE` | Scan multiple usernames from file (one per line)            |
 | `-ef, --email-file FILE`    | Scan multiple emails from file (one per line)               |
+| `-ph, --phone PHONE`        | Scan a phone number (E.164 or US national format); `--cross-scan` is ignored and `--hudson`/`--email-domains` are rejected for phones |
+| `-pf, --phone-file FILE`    | Scan multiple phone numbers from file (one per line)        |
 | `--allow-loud`              | Enable scanning sites that may send emails/notifications    |
 | `--no-nsfw`                 | Disable NSFW site scanning                                  |
 | `--hudson, --hudson-scan`   | Check for infostealer intelligence using Hudson Rock's API  |
