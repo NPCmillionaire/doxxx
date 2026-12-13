@@ -14,7 +14,7 @@ def test_json_export_new_file(monkeypatch, tmp_path):
         sys, "argv", ["doxxx", "-u", "audit", "-f", "json", "-o", str(output)]
     )
     monkeypatch.setattr(cli, "check_for_updates", lambda: None)
-    monkeypatch.setattr(cli, "print_banner", lambda: None)
+    monkeypatch.setattr(cli, "print_banner", lambda **_: None)
     monkeypatch.setattr(
         cli, "run_user_full", lambda *args: [Result.taken(username="audit", site_name="Example")]
     )
@@ -38,7 +38,7 @@ def test_json_export_append_valid_existing(monkeypatch, tmp_path):
         sys, "argv", ["doxxx", "-u", "audit", "-f", "json", "-o", str(output)]
     )
     monkeypatch.setattr(cli, "check_for_updates", lambda: None)
-    monkeypatch.setattr(cli, "print_banner", lambda: None)
+    monkeypatch.setattr(cli, "print_banner", lambda **_: None)
     monkeypatch.setattr(
         cli, "run_user_full", lambda *args: [Result.taken(username="audit", site_name="Example")]
     )
@@ -70,7 +70,7 @@ def test_json_export_preserves_corrupt_existing_file(monkeypatch, tmp_path, corr
         sys, "argv", ["doxxx", "-u", "audit", "-f", "json", "-o", str(output)]
     )
     monkeypatch.setattr(cli, "check_for_updates", lambda: None)
-    monkeypatch.setattr(cli, "print_banner", lambda: None)
+    monkeypatch.setattr(cli, "print_banner", lambda **_: None)
     monkeypatch.setattr(
         cli, "run_user_full", lambda *args: [Result.taken(username="audit", site_name="Example")]
     )
@@ -93,7 +93,7 @@ def test_json_export_empty_existing_file(monkeypatch, tmp_path):
         sys, "argv", ["doxxx", "-u", "audit", "-f", "json", "-o", str(output)]
     )
     monkeypatch.setattr(cli, "check_for_updates", lambda: None)
-    monkeypatch.setattr(cli, "print_banner", lambda: None)
+    monkeypatch.setattr(cli, "print_banner", lambda **_: None)
     monkeypatch.setattr(
         cli, "run_user_full", lambda *args: [Result.taken(username="audit", site_name="Example")]
     )
@@ -144,7 +144,7 @@ def test_bulk_targets_stay_inside_the_output_directory(monkeypatch, tmp_path):
         ],
     )
     monkeypatch.setattr(cli, "check_for_updates", lambda: None)
-    monkeypatch.setattr(cli, "print_banner", lambda: None)
+    monkeypatch.setattr(cli, "print_banner", lambda **_: None)
     monkeypatch.setattr(
         cli, "run_user_full", lambda *args: [Result.taken(site_name="Example")]
     )

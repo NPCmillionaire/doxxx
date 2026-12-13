@@ -5,13 +5,11 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
-from rich.rule import Rule
 from rich.table import Table
 from rich.text import Text
 
-from doxxx.cli.banner import BRAND_TAG
+from doxxx.cli.banner import print_full_banner
 from doxxx.cli.theme import BORDER, DIM, EMERALD, FG, MUTED, get_console
-from doxxx.core.version import load_local_version
 
 
 def _format_option_strings(action: argparse.Action) -> str:
@@ -40,26 +38,8 @@ class ResearchNoirArgumentParser(argparse.ArgumentParser):
             return
 
         console = get_console()
-        version, _ = load_local_version()
 
-        # Header
-        left = Text()
-        left.append("  ▄▄ ", style=f"bold {EMERALD}")
-        left.append("doxxx", style=f"bold {FG}")
-        left.append(f"  v{version}", style=DIM)
-
-        right = Text()
-        right.append(BRAND_TAG, style=MUTED)
-        right.append("  ", style=DIM)
-
-        header = Table.grid(expand=True)
-        header.add_column(justify="left", ratio=1)
-        header.add_column(justify="right")
-        header.add_row(left, right)
-
-        console.print()
-        console.print(header)
-        console.print(Rule(characters="─", style=BORDER))
+        print_full_banner(console)
 
         if self.description:
             console.print(f"  [{MUTED}]{self.description}[/{MUTED}]")

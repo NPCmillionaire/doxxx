@@ -9,7 +9,7 @@ from colorama import Fore, Style
 from itertools import islice
 from dataclasses import replace
 
-from doxxx.cli.banner import print_banner
+from doxxx.cli.banner import print_banner, route_label
 from doxxx.cli.help_formatter import ResearchNoirArgumentParser
 from doxxx.cli.theme import (
     BORDER,
@@ -558,7 +558,12 @@ def main():
 
     check_for_updates()
     if not args.no_banner:
-        print_banner()
+        from doxxx.core.proxy import get_proxy_manager
+        manager = get_proxy_manager() if has_proxy else None
+        print_banner(route=route_label(
+            tor=bool(getattr(args, "tor", False)),
+            proxy_count=manager.count() if manager else 0,
+        ))
 
 
     # Handle phone targets (no permutations)

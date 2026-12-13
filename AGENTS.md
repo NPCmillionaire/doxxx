@@ -59,6 +59,33 @@ Read `CONTRIBUTING.md` first — it has full examples. The essentials:
 7. **Respect the global CLI flags** in any request-making code (timeout `-t`,
    concurrency `-C`, `--allow-loud`) — mirror the existing helpers.
 
+## Visual identity — legit{biz} house style (required)
+
+The CLI's look is a deliberate **legit{biz} —research style choice**, not a
+default to be "cleaned up." Follow it in any change that touches terminal
+output, and don't remove or water down the branding.
+
+- **Two banners, both in `doxxx/cli/banner.py`:**
+  - `print_full_banner()`: shown on `--help` and on a bare `doxxx`. It has
+    the block DOXXX wordmark, the tagline "the internet has a better memory
+    than your ex.", a live stats strip (module/category counts plus route),
+    the plug (`legit{biz} —research`, `research.legitbiz.xyz`,
+    "we find it before they do."), and one rotating field tip.
+  - `print_banner(route=...)`: a **single-line** compact header on every
+    scan run (version, module count, route `tor ●` / `proxy ×N ●` /
+    `direct ▲`, and the `legit{biz} —research` tag).
+- **The plug always appears** in both variants. `--no-banner` is the only
+  way to hide it.
+- **Colors come only from `doxxx/cli/theme.py`** (Research Noir: emerald
+  `#10b981` on black, zinc greys, amber for warnings, rose for errors).
+  Don't hard-code new colors.
+- **Degrade gracefully:** the full banner fits in 80 columns and falls back
+  to the compact header below 60. `NO_COLOR` and piped output must stay
+  plain, with no escape codes.
+- Stats are computed live (`count_modules()`); never hard-code counts.
+- New field tips go in `FIELD_TIPS` and must be accurate for the current
+  release.
+
 ## Retiring a module
 
 Never delete a scan module. When a site shuts down or a module can no longer

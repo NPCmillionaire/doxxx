@@ -53,7 +53,7 @@ def run_main(monkeypatch):
         monkeypatch.setattr(sys, "argv", ["doxxx"] + args)
         monkeypatch.setattr("doxxx.__main__.check_for_updates", lambda: None)
         monkeypatch.setattr("doxxx.__main__.update_self", lambda: None)
-        monkeypatch.setattr("doxxx.__main__.print_banner", lambda: None)
+        monkeypatch.setattr("doxxx.__main__.print_banner", lambda **_: None)
         # Added **kwargs to handle show_url argument
         monkeypatch.setattr(
             "doxxx.__main__.run_email_module_batch",
