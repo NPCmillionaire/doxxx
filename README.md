@@ -1,30 +1,23 @@
 <div align="center">
 
-```text
-  ▄▄     _
-  ██  __| | _____  ____  ____  __
-     / _` |/ _ \ \/ /\ \/ /\ \/ /
-    | (_| | (_) >  <  >  <  >  <
-     \__,_|\___/_/\_\/_/\_\/_/\_\
-
-  legitbiz[research] // the most comprehensive local-first OSINT search tool
-```
+# doxxx
 
 ### *the internet has a better memory than your ex — and worse boundaries.*
 
-**find out how much of you is already out there. before someone with a bigger budget does.**
+**the most comprehensive local-first OSINT search tool in a single CLI.**
+*find out how much of you is already out there. before someone with a bigger budget does.*
 
 [![tests](https://github.com/legitbizXYZ/doxxx/actions/workflows/tests-push.yml/badge.svg)](https://github.com/legitbizXYZ/doxxx/actions/workflows/tests-push.yml)
 [![pypi](https://img.shields.io/pypi/v/doxxx?style=flat-square&color=10b981&labelColor=050505)](https://pypi.org/project/doxxx/)
-[![vectors](https://img.shields.io/badge/vectors-2%2C818%20modules-34d399?style=flat-square&labelColor=050505)](#01--why-doxxx)
-[![zero-key](https://img.shields.io/badge/zero--key%20free-2%2C814%20%2F%202%2C818-38bdf8?style=flat-square&labelColor=050505)](#04--api-keys--free-first-paid-optional)
+[![vectors](https://img.shields.io/badge/vectors-2%2C852%20modules-34d399?style=flat-square&labelColor=050505)](#01--why-doxxx)
+[![zero-key](https://img.shields.io/badge/zero--key%20free-2%2C848%20%2F%202%2C852-38bdf8?style=flat-square&labelColor=050505)](#04--api-keys--free-first-paid-optional)
 ![python](https://img.shields.io/badge/python-3.10%2B-71717a?style=flat-square&labelColor=050505&logo=python&logoColor=10b981)
 ![license](https://img.shields.io/badge/license-MIT-71717a?style=flat-square&labelColor=050505)
 [![legit{biz} —research](https://img.shields.io/badge/legit%7Bbiz%7D-%E2%80%94research-10b981?style=flat-square&labelColor=050505)](https://research.legitbiz.xyz)
 
 [`[why doxxx]`](#01--why-doxxx) · [`[install]`](#02--install) · [`[quickstart]`](#03--quickstart) · [`[api keys]`](#04--api-keys--free-first-paid-optional) · [`[workflows]`](#05--workflows) · [`[tips]`](#06--field-tips--operator-traps) · [`[engine]`](#07--how-the-engine-thinks) · [`[library]`](#08--python-library-mode) · [`[docs]`](#09--documentation)
 
-<sub><code>{zero telemetry}</code> · <code>{zero paywalls}</code> · <code>{zero cloud logins}</code> · <code>{zero rent}</code></sub>
+<sub><code>legitbiz[research]</code> · <code>{zero telemetry}</code> · <code>{zero paywalls}</code> · <code>{zero cloud logins}</code> · <code>{zero rent}</code></sub>
 
 <br/>
 
@@ -40,7 +33,7 @@
 
 screw that.
 
-**`doxxx` is the most comprehensive local-first OSINT search tool in a single CLI.** hand it a username, an email address, a phone number, a permutation pattern, or a bulk target list — it auto-detects what you gave it, sweeps **2,818 scan modules across 42 categories**, extracts rich profile metadata, recursively pivots across linked handles and exposed emails, checks infostealer breach logs, routes fail-closed through rotating proxies or Tor, speaks native MCP to your AI agents, and hands you clean JSON, CSV, or Research Noir PDF dossiers.
+**`doxxx` is the most comprehensive local-first OSINT search tool in a single CLI.** hand it a username, an email address, a phone number, a permutation pattern, or a bulk target list — it auto-detects what you gave it, sweeps **2,852 scan modules across 42 categories**, extracts rich profile metadata, recursively pivots across linked handles and exposed emails, checks infostealer breach logs, routes fail-closed through rotating proxies or Tor, speaks native MCP to your AI agents, and hands you clean JSON, CSV, or Research Noir PDF dossiers.
 
 all on your own metal. `{zero telemetry}`. `{zero subscriptions}`.
 
@@ -48,10 +41,10 @@ all on your own metal. `{zero telemetry}`. `{zero subscriptions}`.
 
 | vector | coverage | what `doxxx` actually pulls | keys required? |
 | :--- | :--- | :--- | :--- |
-| **usernames** (`-u`, `-uf`) | **2,580 modules** · 17 categories | account presence + public metadata (names, bios, avatars, UIDs, follower counts, creation dates, outbound links, verified connections) across `community` (576), `dev` (455), `social` (279), `learning` (267), `gaming` (227), `finance` (149), `creative` (147), `music` (126), `entertainment` (109), `other` (78), `creator` (67), `shopping` (56), `adult` (23), `dating` (9), `donation` (7), `political` (4), `email` (1) | **none** (`$0`) |
-| **emails** (`-e`, `-ef`) | **220 modules** · 20 categories | silent registration checks (**169 silent** by default + **51 loud** opt-in via `--allow-loud`) across `learning`, `dev`, `social`, `shopping`, `jobs`, `creator`, `entertainment`, `dating`, `adult`, `news`, `women_health`, `sports`, `community`, `fitness`, `gaming`, `music`, `crm`, `travel`, `hosting`, `other` | **none** (`$0`) |
+| **usernames** (`-u`, `-uf`) | **2,593 modules** · 17 categories | account presence + public metadata (names, bios, avatars, UIDs, follower counts, creation dates, outbound links, verified connections) across `community` (578), `dev` (458), `social` (279), `learning` (268), `gaming` (227), `finance` (149), `creative` (147), `music` (127), `entertainment` (111), `other` (78), `creator` (71), `shopping` (56), `adult` (23), `dating` (9), `donation` (7), `political` (4), `email` (1) | **none** (`$0`) |
+| **emails** (`-e`, `-ef`) | **229 modules** · 20 categories | silent registration checks (**178 silent** by default + **51 loud** opt-in via `--allow-loud`) across `learning`, `dev`, `social`, `shopping`, `jobs`, `creator`, `entertainment`, `dating`, `adult`, `news`, `women_health`, `sports`, `community`, `fitness`, `gaming`, `music`, `crm`, `travel`, `hosting`, `other` | **none** (`$0`) |
 | **email domain probing** (`--email-domains`) | **41 scopes** · **273 domains** | expand any username into candidate addresses across `global`, `usa`, `uk`, `canada`, `germany`, `france`, `japan`, `korea`, `china`, `nordics`, `brazil`, `india`, `australia`, and 28 more regional scopes (or `all`) | **none** (`$0`) |
-| **phone intelligence** (`-ph`, `-pf`) | **18 modules** · 5 categories | offline numbering-plan analysis (`info`: 2), silent account presence with zero SMS/OTP (`accounts`: 4 — Microsoft, Amazon, Facebook, Walmart), privacy-preserving people-search exposure & official opt-out links (`people_search`: 8), plus optional BYOK carrier/VoIP/fraud lookups (`telecom`: 3, `reputation`: 1) | **14 free** · 4 optional BYOK |
+| **phone intelligence** (`-ph`, `-pf`) | **30 modules** · 5 categories | offline numbering-plan analysis & ENUM DNS (`info`: 3), silent account presence with zero SMS/OTP (`accounts`: 4 — Microsoft, Amazon, Facebook, Walmart), privacy-preserving people-search exposure & official opt-out links (`people_search`: 14), free spam/scam reputation (`reputation`: 5), plus optional BYOK carrier/VoIP/fraud lookups (`telecom`: 3, `reputation`: 1) | **26 free** · 4 optional BYOK |
 | **recursive graph pivoting** (`--cross-scan`) | **4 pivot directions** · up to 5 hops | mines handles, verified OAuth/`rel="me"` links, bio URLs, and exposed emails; sweeps new targets and scores every hit (`confirmed`, `likely`, `candidate`, `conflicting`) | **none** (`$0`) |
 | **infostealer exposure** (`--hudson`) | **Hudson Rock Cavalier OSINT API** | correlates usernames and emails against stealer-log infections (malware family, compromise date, OS, computer name, AVs, sample compromised logins) with an explicit privacy prompt | **none** (`$0`) |
 | **proxy & Tor engine** (`doxxx proxy`, `--tor`) | **fail-closed pool manager** | built-in public starter fetcher (`doxxx proxy fetch`), private list import (`host:port:user:pass`), TLS validation, sticky per-module routing, automatic `403`/`429`/WAF retry rotation, circuit breaker, per-site cooldowns, credential masking | **none** (`$0`) |
@@ -101,9 +94,9 @@ you don't even have to remember the target flag. throw an identifier at `doxxx` 
 
 ```bash
 # auto-detected bare targets
-doxxx johndoe@gmail.com                  # detected → email (220 modules)
-doxxx "+1 212 555 0143"                  # detected → phone (18 modules)
-doxxx johndoe                            # detected → username (2,580 modules)
+doxxx johndoe@gmail.com                  # detected → email (229 modules)
+doxxx "+1 212 555 0143"                  # detected → phone (30 modules)
+doxxx johndoe                            # detected → username (2,593 modules)
 doxxx @12345678                          # leading @ forces username (not phone)
 
 # explicit targets, regions & bulk lists
@@ -119,9 +112,9 @@ doxxx -e johndoe@gmail.com --cross-scan  # email → handles → secondary email
 doxxx -e johndoe@gmail.com --hudson      # check Hudson Rock stealer logs
 
 # inspect the arsenal
-doxxx -lu                                # list all 2,580 username modules
-doxxx -le                                # list all 220 email modules (+ loud tags)
-doxxx -lp                                # list all 18 phone modules
+doxxx -lu                                # list all 2,593 username modules
+doxxx -le                                # list all 229 email modules (+ loud tags)
+doxxx -lp                                # list all 30 phone modules
 doxxx --list-email-domains               # list all 41 email domain scopes (273 domains)
 ```
 
@@ -137,7 +130,7 @@ most OSINT tools ask for a credit card before they check a single handle. `doxxx
 
 | priority | tier | service | env var / `config.json` key | free quota & card? | what it unlocks in `doxxx` |
 | :---: | :--- | :--- | :--- | :--- | :--- |
-| **0** | **`[ZERO-KEY ★]`** | **built-in `doxxx` stack** (2,814 modules + Hudson Rock + Tor + `doxxx proxy fetch`) | *none* | **unlimited · `$0` · no signup** | all 2,580 username modules, all 220 email modules, 14/18 phone modules (offline `numberinfo` & `numberingplan`, silent Microsoft/Amazon/Facebook/Walmart account checks, 8 people-search exposure & opt-out checks), `--cross-scan`, `--hudson`, `doxxx-mcp`, `doxxx-track` |
+| **0** | **`[ZERO-KEY ★]`** | **built-in `doxxx` stack** (2,848 modules + Hudson Rock + Tor + `doxxx proxy fetch`) | *none* | **unlimited · `$0` · no signup** | all 2,593 username modules, all 229 email modules, 26/30 phone modules (offline `numberinfo` & `numberingplan`, ENUM DNS, silent Microsoft/Amazon/Facebook/Walmart account checks, 14 people-search exposure & opt-out checks, 5 spam-reputation checks), `--cross-scan`, `--hudson`, `doxxx-mcp`, `doxxx-track` |
 | **1** | **`[FREE ★]`** | **[IPQualityScore](https://www.ipqualityscore.com/create-account)** (`reputation/ipqualityscore`) | `IPQS_API_KEY` / `ipqs_api_key` | **~1,000 lookups/mo** (~35/day shared pool) · no upfront paid plan | **highest-ROI free phone key.** live active-line check, carrier, line type, `VOIP` & `prepaid` flags, `fraud_score`, `risky`, `recent_abuse`, `spammer`, `leaked`, `do_not_call`, city/region (never scrapes owner names) |
 | **2** | **`[FREE]`** | **[Numverify / APILayer](https://numverify.com/product)** (`telecom/numverify`) | `NUMVERIFY_API_KEY` / `numverify_api_key` | **100 lookups/mo** · free forever · **no credit card** | live carrier lookup, line type (`mobile`, `landline`, `voip`), country/location, international & local formatting *(set `NUMVERIFY_USE_HTTP=1` if on a legacy HTTP-only free plan)* |
 | **3** | **`[FREE]`** | **[AbstractAPI Phone](https://app.abstractapi.com/users/signup)** (`telecom/abstractapi`) | `ABSTRACTAPI_PHONE_KEY` / `abstractapi_phone_key` | **100 free lookups** · **no credit card** | independent second-opinion validation for carrier, line type, location, and format normalization |
@@ -214,7 +207,7 @@ doxxx -e you@example.com --cross-scan --allow-loud -f json -o output/self_audit_
 doxxx -u yourhandle --hudson
 doxxx -e you@example.com --hudson
 
-# 4. check your phone across silent accounts & 8 people-search brokers;
+# 4. check your phone across silent accounts & 14 people-search brokers;
 #    prints a clean table with direct removal / opt-out links at the end
 doxxx -ph "+1 555 123 4567" --all
 ```
