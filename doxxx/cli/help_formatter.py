@@ -30,7 +30,25 @@ def _format_option_strings(action: argparse.Action) -> str:
 
 
 class ResearchNoirArgumentParser(argparse.ArgumentParser):
-    """ArgumentParser that renders --help in the legit{biz} Research Noir style."""
+    """ArgumentParser that renders --help in the legit{biz} Research Noir style.
+
+    ``usage_line`` (``(command, rest)``) and ``examples`` override the usage row and
+    examples footer; without them the usage comes from argparse and no examples
+    are shown, so subcommand parsers render correctly too.
+    """
+
+    def __init__(
+        self,
+        *args: Any,
+        usage_line: tuple[str, str] | None = None,
+        examples: list[tuple[str, str]] | None = None,
+        show_banner: bool = True,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(*args, **kwargs)
+        self.usage_line = usage_line
+        self.examples = examples
+        self.show_banner = show_banner
 
     def print_help(self, file: Any = None) -> None:
         if file is not None:
@@ -39,7 +57,8 @@ class ResearchNoirArgumentParser(argparse.ArgumentParser):
 
         console = get_console()
 
-        print_full_banner(console)
+        if self.show_banner:
+            print_full_banner(console)
 
         if self.description:
             console.print(f"  [{MUTED}]{self.description}[/{MUTED}]")
@@ -48,9 +67,14 @@ class ResearchNoirArgumentParser(argparse.ArgumentParser):
         # Usage line
         usage = Text()
         usage.append("  usage  ", style=f"bold {DIM}")
-        usage.append("doxxx ", style=f"bold {EMERALD}")
-        usage.append("(TARGET | -u USER | -e EMAIL | -ph PHONE | -uf/-ef/-pf FILE) ", style=FG)
-        usage.append("[options]", style=MUTED)
+        if self.usage_line is not None:
+            command, rest = self.usage_line
+        else:
+            command = self.prog
+            rest = self.format_usage().strip().removeprefix("usage:").strip()
+            rest = " ".join(rest.removeprefix(self.prog).split())
+        usage.append(f"{command} ", style=f"bold {EMERALD}")
+        usage.append(rest, style=FG)
         console.print(usage)
         console.print()
 
@@ -78,16 +102,22 @@ class ResearchNoirArgumentParser(argparse.ArgumentParser):
             table.add_column(ratio=1)
 
             for action in actions:
-                opt_str = _format_option_strings(action)
-                help_text = (action.help or "").strip()
-                table.add_row(
-                    "",
-                    Text(opt_str, style=f"bold {EMERALD}"),
-                    Text(help_text, style=MUTED),
-                )
+                if isinstance(action, argparse._SubParsersAction):
+                    rows = [(c.dest, c.help or "") for c in action._choices_actions]
+                else:
+                    rows = [(_format_option_strings(action), action.help or "")]
+                for opt_str, help_text in rows:
+                    table.add_row(
+                        "",
+                        Text(opt_str, style=f"bold {EMERALD}"),
+                        Text(help_text.strip(), style=MUTED),
+                    )
 
             console.print(table)
             console.print()
+
+        if not self.examples:
+            return
 
         # Quick examples footer
         ex_head = Text()
@@ -95,16 +125,7 @@ class ResearchNoirArgumentParser(argparse.ArgumentParser):
         ex_head.append("EXAMPLES", style=f"bold {FG}")
         console.print(ex_head)
 
-        examples = [
-            ("doxxx -u johndoe", "Scan username across all platforms"),
-            ("doxxx -e user@example.com -c dev", "Scan email across developer platforms"),
-            ('doxxx -ph "+1 212 555 0143"', "Scan phone number info and exposure checks"),
-            ('doxxx -ph "020 7946 0958" --region GB', "Scan national-format UK phone number"),
-            ("doxxx -u johndoe --cross-scan", "Scan and recursively pivot on exposed links"),
-            ("doxxx proxy add proxies.txt --test --prune", "Save, test, and prune a proxy pool"),
-            ("doxxx -u johndoe --use-proxies", "Scan through your saved rotating proxy pool"),
-            ("doxxx -u johndoe -f pdf -o dossier.pdf", "Export a Research Noir PDF dossier"),
-        ]
+        examples = self.examples
         ex_table = Table.grid(padding=(0, 2))
         ex_table.add_column(width=46)
         ex_table.add_column()
@@ -115,3 +136,17 @@ class ResearchNoirArgumentParser(argparse.ArgumentParser):
             )
         console.print(ex_table)
         console.print()
+
+
+MAIN_USAGE_LINE = ("doxxx", "(TARGET | -u USER | -e EMAIL | -ph PHONE | -uf/-ef/-pf FILE) [options]")
+
+MAIN_EXAMPLES: list[tuple[str, str]] = [
+    ("doxxx -u johndoe", "Scan username across all platforms"),
+    ("doxxx -e user@example.com -c dev", "Scan email across developer platforms"),
+    ('doxxx -ph "+1 212 555 0143"', "Scan phone number info and exposure checks"),
+    ('doxxx -ph "020 7946 0958" --region GB', "Scan national-format UK phone number"),
+    ("doxxx -u johndoe --cross-scan", "Scan and recursively pivot on exposed links"),
+    ("doxxx proxy add proxies.txt --test --prune", "Save, test, and prune a proxy pool"),
+    ("doxxx -u johndoe --use-proxies", "Scan through your saved rotating proxy pool"),
+    ("doxxx -u johndoe -f pdf -o dossier.pdf", "Export a Research Noir PDF dossier"),
+]

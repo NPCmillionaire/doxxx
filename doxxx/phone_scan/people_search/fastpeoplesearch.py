@@ -13,8 +13,9 @@ NOT_FOUND_MARKERS = (
     "no results found",
     "we didn't find any results",
 )
+# Not "current address": every page's meta description says "get the owners
+# current address, phone, email, relatives", listed or not.
 FOUND_MARKERS = (
-    "current address",
     "possible relatives",
     "also known as",
 )

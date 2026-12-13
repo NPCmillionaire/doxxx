@@ -34,6 +34,7 @@ from doxxx.cli.theme import (
     print_callout,
     print_status_line,
 )
+from doxxx.cli.help_formatter import ResearchNoirArgumentParser
 from doxxx.core import limits
 from doxxx.core.proxy import (
     PROXY_FETCH_PROTOCOLS,
@@ -286,14 +287,21 @@ def _bounded_int(name: str, minimum: int, maximum: int):
 
 
 def _build_proxy_subparser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = ResearchNoirArgumentParser(
         prog="doxxx proxy",
         description="Manage your saved doxxx proxy pool (~/.config/doxxx/proxies.txt).",
+        examples=[
+            ("doxxx proxy fetch --limit 25", "Fetch, TLS-validate and save public starter proxies"),
+            ("doxxx proxy add proxies.txt --test --prune", "Import a private list, test it, keep the live ones"),
+            ("doxxx proxy test --prune", "Re-test the saved pool, drop dead proxies"),
+            ("doxxx proxy list", "Show the saved pool (credentials masked)"),
+        ],
     )
-    sub = parser.add_subparsers(dest="action")
+    sub = parser.add_subparsers(dest="action", title="commands")
 
     add_p = sub.add_parser(
         "add",
+        show_banner=False,
         help="Add proxy URL(s), host:port:user:pass entries, or import a proxy file",
     )
     add_p.add_argument(
@@ -314,6 +322,7 @@ def _build_proxy_subparser() -> argparse.ArgumentParser:
 
     fetch_p = sub.add_parser(
         "fetch",
+        show_banner=False,
         help="Fetch public starter proxies, TLS-validate them, and save the fastest working ones",
     )
     fetch_p.add_argument(
@@ -352,9 +361,9 @@ def _build_proxy_subparser() -> argparse.ArgumentParser:
         help="Test and display results without writing to the saved pool",
     )
 
-    sub.add_parser("list", help="List saved proxies (credentials masked)")
+    sub.add_parser(show_banner=False, name="list", help="List saved proxies (credentials masked)")
 
-    test_p = sub.add_parser("test", help="Test reachability and latency of saved proxies")
+    test_p = sub.add_parser(show_banner=False, name="test", help="Test reachability and latency of saved proxies")
     test_p.add_argument(
         "-P",
         "--proxy-file",
@@ -375,10 +384,10 @@ def _build_proxy_subparser() -> argparse.ArgumentParser:
         help="Rewrite the saved pool keeping only working proxies sorted fastest-first",
     )
 
-    rm_p = sub.add_parser("remove", help="Remove a proxy by 1-based index or substring match")
+    rm_p = sub.add_parser(show_banner=False, name="remove", help="Remove a proxy by 1-based index or substring match")
     rm_p.add_argument("selector", help="1-based index from 'doxxx proxy list' or host/substring")
 
-    sub.add_parser("clear", help="Remove all proxies from the saved pool")
+    sub.add_parser(show_banner=False, name="clear", help="Remove all proxies from the saved pool")
     return parser
 
 

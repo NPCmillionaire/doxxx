@@ -94,6 +94,18 @@ to `abandoned/<email_scan|user_scan>/<category>/` — same scan type, same
 category, same file name, contents unchanged. This keeps the module out of
 `load_modules()` while preserving it for revival if the site returns.
 
+## Module health sweep
+
+`scripts/module_health.py` runs every username module (and, with
+`--kind email`, every silent email module) against a target that cannot
+exist, plus a known account for modules listed in
+`scripts/module_health_known.json`. It reports false positives, false
+negatives and errors; it never moves files. `.github/workflows/module-health.yml`
+runs it weekly and attaches the report to the run. A module that is wrong
+or erroring on two consecutive sweeps is a candidate for `abandoned/` (see
+"Retiring a module"). When you add a module, add its known handle to
+`module_health_known.json`.
+
 ## Before opening a PR
 
 Local CI gates must pass:

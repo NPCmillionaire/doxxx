@@ -23,7 +23,8 @@ CHALLENGE_MARKERS: tuple[str, ...] = (
     "just a moment",
     "cf-chl",
     "cf-turnstile",
-    "challenge-platform",
+    # Not "challenge-platform": Cloudflare injects /cdn-cgi/challenge-platform/
+    # bot-management JS into ordinary pages, so it appears on real results too.
     "attention required",
     "checking if the site connection is secure",
     "verify you are human",

@@ -9,20 +9,19 @@ from itertools import islice
 from dataclasses import replace
 
 from doxxx.cli.banner import print_banner, route_label
-from doxxx.cli.help_formatter import ResearchNoirArgumentParser
+from doxxx.cli.args import build_parser
+from doxxx.cli.module_list import print_email_domain_scopes, print_module_list
+from doxxx.cli.targets import _csv_names, resolve_target  # noqa: F401  (re-exported for tests)
 from doxxx.cli.theme import (
-    BORDER,
     DIM,
     EMERALD,
     FG,
     MUTED,
-    ROSE,
     get_console,
     print_scan_summary,
     print_status_line,
 )
 from doxxx.cli.proxy_cli import (
-    PROXY_STRATEGIES,
     configure_scan_proxies,
     run_proxy_subcommand,
 )
@@ -35,10 +34,6 @@ from doxxx.cli.tips import (
 )
 from doxxx.core import formatter
 from doxxx.core.cross_scan import (
-    DEFAULT_DEPTH,
-    DEFAULT_SWEEP,
-    EMAIL_CHOICES,
-    LINK_CHOICES,
     CrossScanConfig,
     run_cross_scan,
 )
@@ -56,9 +51,7 @@ from doxxx.core.helpers import (
     is_loud,
     is_valid_email,
     load_categories,
-    load_modules,
     find_category,
-    EMAIL_DOMAIN_SCOPES,
     parse_email_domain_scopes,
 )
 from doxxx.core.output_path import export_path_for_target
@@ -77,8 +70,6 @@ from doxxx.core import limits
 from doxxx.core.patterns import expand_patterns_random, count_patterns
 from doxxx.core.terminal import strip_terminal_controls
 from doxxx.core.phone import (
-    DEFAULT_REGION,
-    detect_target_kind,
     normalize_phone,
     normalize_region,
 )
@@ -95,52 +86,9 @@ C = Fore.CYAN
 Y = Fore.YELLOW
 X = Fore.RESET
 
-MAX_PERMUTATIONS_LIMIT = 100
 
 
 _arg_type = limits.arg_type
-
-
-def resolve_target(args) -> tuple:
-    """Resolve the positional target and -u/-e/-ph into (kind, value).
-
-    Returns (None, None) when no single target was given.
-    """
-    flags = [
-        ("username", args.username),
-        ("email", args.email),
-        ("phone", args.phone),
-    ]
-    given = [(kind, value) for kind, value in flags if value]
-    has_file = any(
-        getattr(args, attr, None)
-        for attr in ("username_file", "email_file", "phone_file")
-    )
-    kind: str
-    value: str
-    region = normalize_region(getattr(args, "region", None))
-    if args.target and (given or has_file):
-        raise ValueError("use either a positional target or a target flag, not both")
-    if args.target:
-        kind, value = detect_target_kind(args.target, region=region)
-    elif given:
-        kind, value = given[0]
-    else:
-        return None, None
-    if kind == "phone":
-        normalized = normalize_phone(value, region=region)
-        if not normalized:
-            raise ValueError(f"Invalid phone number: {value}")
-        value = normalized
-    return kind, value
-
-
-def _csv_names(value) -> tuple:
-    """Split a repeatable, comma-separated -m/-c value into names."""
-    if not value:
-        return ()
-    raw = ",".join(value) if isinstance(value, list) else value
-    return tuple(name.strip() for name in raw.split(",") if name.strip())
 
 
 def main():
@@ -153,219 +101,7 @@ def main():
         print(f"{Fore.YELLOW}[!] To show all results, use the '--all' flag.{Style.RESET_ALL}")
         sys.exit(1)
 
-    parser = ResearchNoirArgumentParser(
-        prog="doxxx",
-        description="find out how much of you is already out there — email, username & phone OSINT recon.",
-    )
-
-    parser.add_argument(
-        "target",
-        nargs="?",
-        help="Email, phone number or username; the type is detected automatically "
-        "(a leading @ forces username)",
-    )
-
-    target_section = parser.add_argument_group("targets")
-    group = target_section.add_mutually_exclusive_group(required=False)
-
-    group.add_argument("-u", "--username", help="Username to scan across platforms")
-    group.add_argument("-e", "--email", help="Email to scan across platforms")
-    group.add_argument("-ph", "--phone", help="Phone number to scan (E.164 or US national format)")
-
-    group.add_argument(
-        "-uf", "--username-file", help="File containing usernames (one per line)"
-    )
-    group.add_argument(
-        "-ef", "--email-file", help="File containing emails (one per line)"
-    )
-    group.add_argument(
-        "-pf", "--phone-file", help="File containing phone numbers (one per line)"
-    )
-
-    target_section.add_argument(
-        "--region",
-        default=DEFAULT_REGION,
-        metavar="CC",
-        help="Default ISO-2 country code for national-format phone numbers (default: US, e.g. GB, CA, DE)",
-    )
-    target_section.add_argument(
-        "--email-domains",
-        help="Generate emails from username input using named provider scopes (comma-separated)",
-    )
-
-    scope_section = parser.add_argument_group("scope & filtering")
-    scope_section.add_argument("-c", "--category", nargs="+", help="Scan all platforms in a category (comma-separated for multiple)")
-    scope_section.add_argument("-m", "--module", nargs="+", help="Scan a specific module (comma-separated for multiple)")
-    scope_section.add_argument(
-        "--allow-loud",
-        action="store_true",
-        help="Enable scanning sites that may send emails/notifications (password resets, etc.)",
-    )
-    scope_section.add_argument(
-        "--no-nsfw",
-        action="store_true",
-        help="Disable NSFW site scanning",
-    )
-    scope_section.add_argument(
-        "-s",
-        "--stop",
-        type=_arg_type(limits.check_stop),
-        default=MAX_PERMUTATIONS_LIMIT,
-        help="Limit permutations",
-    )
-
-    output_section = parser.add_argument_group("output & exports")
-    output_section.add_argument(
-        "-v",
-        "--verbose",
-        action="store_true",
-        help="Enable verbose output to show urls of the websites",
-    )
-    output_section.add_argument(
-        "--all",
-        action="store_true",
-        help="Show all results including Not Found/Not Registered/Error/Skipped",
-    )
-    output_section.add_argument(
-        "--no-banner",
-        action="store_true",
-        help="Suppress the startup header banner",
-    )
-    output_section.add_argument("-f", "--format", choices=["csv", "json", "pdf"], help="Output format")
-    output_section.add_argument("-o", "--output", type=str, help="Output file path")
-    output_section.add_argument(
-        "--no-pdf-media",
-        action="store_true",
-        help="Disable profile photo media fetching in PDF report generation",
-    )
-
-    network_section = parser.add_argument_group("network & runtime")
-    network_section.add_argument(
-        "-t",
-        "--timeout",
-        type=_arg_type(limits.check_timeout),
-        help="Override default request timeout in seconds",
-    )
-    network_section.add_argument(
-        "-C",
-        "--concurrency",
-        type=_arg_type(limits.check_concurrency),
-        help="Override default concurrency limit (1-500, default: 60 user / 25 email)",
-    )
-    network_section.add_argument(
-        "-d", "--delay", type=_arg_type(limits.check_delay), default=0, help="Delay between requests"
-    )
-    network_section.add_argument(
-        "--proxy",
-        action="append",
-        metavar="URL",
-        help="Proxy URL or host:port[:user:pass] (repeatable or comma-separated)",
-    )
-    network_section.add_argument(
-        "-P",
-        "--proxy-file",
-        type=str,
-        help="Path to proxy list file (one proxy per line; supports host:port:user:pass)",
-    )
-    network_section.add_argument(
-        "--use-proxies",
-        action="store_true",
-        help="Use saved proxy pool from ~/.config/doxxx/proxies.txt (manage via 'doxxx proxy')",
-    )
-    network_section.add_argument(
-        "--tor",
-        action="store_true",
-        help="Route scans through local Tor SOCKS5 proxy (socks5h://127.0.0.1:9050)",
-    )
-    network_section.add_argument(
-        "--validate-proxies",
-        action="store_true",
-        help="Test proxies before scanning, drop dead ones, and sort fastest-first",
-    )
-    network_section.add_argument(
-        "--proxy-retries",
-        type=_arg_type(limits.check_proxy_retries),
-        default=None,
-        metavar="N",
-        help=f"Retry blocked/errored modules on a different proxy (0-{limits.MAX_PROXY_RETRIES}, default: 2 for pools / 1 for single)",
-    )
-    network_section.add_argument(
-        "--proxy-strategy",
-        choices=list(PROXY_STRATEGIES),
-        default="smart",
-        help="Proxy selection strategy: smart (latency + cooldown), round-robin, or random",
-    )
-    network_section.add_argument(
-        "--proxy-fallback",
-        action="store_true",
-        help="Fall back to direct IP if all proxies fail for a module (off by default: fail-closed)",
-    )
-
-    pivot_section = parser.add_argument_group("cross-scan & intelligence")
-    pivot_section.add_argument(
-        "--cross-scan",
-        action="store_true",
-        help="Follow usernames, links, and email addresses exposed by results and scan them too",
-    )
-    pivot_section.add_argument(
-        "--cross-links",
-        choices=list(LINK_CHOICES),
-        default="all",
-        help="Which links a cross-scan may pivot from: all, verified, or none",
-    )
-    pivot_section.add_argument(
-        "--cross-emails",
-        choices=list(EMAIL_CHOICES),
-        default="verified",
-        help="Which exposed addresses a cross-scan may scan as emails: all, verified, or none (default: verified)",
-    )
-    pivot_section.add_argument(
-        "--cross-depth",
-        type=_arg_type(limits.check_cross_depth),
-        default=DEFAULT_DEPTH,
-        help=f"Rounds of link-following (default: {DEFAULT_DEPTH}, max: {limits.MAX_CROSS_DEPTH})",
-    )
-    pivot_section.add_argument(
-        "--cross-sweep",
-        type=_arg_type(limits.check_cross_sweep),
-        default=DEFAULT_SWEEP,
-        metavar="N",
-        help=f"Max targets swept across all modules during cross-scan; 0 disables sweeping (default: {DEFAULT_SWEEP}, max: {limits.MAX_CROSS_SWEEP})",
-    )
-    pivot_section.add_argument(
-        "--hudson", "--hudson-scan",
-        action="store_true",
-        dest="hudson_scan",
-        help="Check for infostealer intelligence using Hudson Rock's API",
-    )
-
-    util_section = parser.add_argument_group("utility")
-    util_section.add_argument(
-        "-lu",
-        "--list-user",
-        action="store_true",
-        help="List all available modules for username scanning",
-    )
-    util_section.add_argument(
-        "-le",
-        "--list-email",
-        action="store_true",
-        help="List all available modules for email scanning",
-    )
-    util_section.add_argument(
-        "-lp",
-        "--list-phone",
-        action="store_true",
-        help="List all available modules for phone scanning",
-    )
-    util_section.add_argument(
-        "--list-email-domains",
-        action="store_true",
-        help="List available email provider domain scopes",
-    )
-    util_section.add_argument("-U", "--update", action="store_true", help="Update the tool")
-    util_section.add_argument("--version", action="store_true", help="Print version")
-
+    parser = build_parser()
     args = parser.parse_args()
 
     if args.concurrency is not None:
@@ -386,115 +122,11 @@ def main():
         sys.exit(0)
 
     if args.list_email_domains:
-        console = get_console()
-        console.print(f"\n  [bold {FG}]Email domain scopes[/bold {FG}]")
-        console.print(f"    [{EMERALD}]all[/{EMERALD}] [{DIM}]· every scope below[/{DIM}]")
-        for scope, domains in sorted(EMAIL_DOMAIN_SCOPES.items()):
-            console.print(f"    [{EMERALD}]{scope}[/{EMERALD}] [{DIM}]· {', '.join(domains)}[/{DIM}]")
-        console.print()
+        print_email_domain_scopes()
         return
 
     if args.list_user or args.list_email or args.list_phone:
-        if args.list_phone:
-            categories = load_phone_categories(args.no_nsfw)
-            list_kind = "phone"
-            scan_label = "Phone"
-        elif args.list_email:
-            categories = load_categories(True, args.no_nsfw)
-            list_kind = "email"
-            scan_label = "Email"
-        else:
-            categories = load_categories(False, args.no_nsfw)
-            list_kind = "user"
-            scan_label = "Username"
-        sorted_cats = sorted(categories.items(), key=lambda x: x[0].lower())
-        try:
-            import math
-            from rich.panel import Panel
-            from rich.table import Table
-            from rich import box
-
-            console = get_console()
-            num_grid_cols = 1 if console.width < 70 else (3 if console.width >= 140 else 2)
-
-            cat_panels = []
-            total_modules = 0
-
-            for cat_name, cat_path in sorted_cats:
-                modules = load_modules(cat_path)
-                sorted_mods = sorted(modules, key=lambda m: get_site_name(m).lower())
-                total = len(sorted_mods)
-                total_modules += total
-
-                # Small panels drop to one column when a name wouldn't fit (e.g.
-                # Smartbackgroundchecks at 80 cols); large panels stay two-column and
-                # ellipsize the rare long name rather than wrapping it under the bullet.
-                panel_width = (console.width - (num_grid_cols - 1)) // num_grid_cols
-                inner_width = panel_width - 4  # border + padding
-                col_width = (inner_width - 1) // 2
-                longest = max(
-                    (
-                        len(get_site_name(m))
-                        + 2
-                        + (7 if is_loud(get_site_name(m), kind=list_kind) else 0)
-                        for m in sorted_mods
-                    ),
-                    default=0,
-                )
-                num_internal_cols = 2 if total > 8 and (longest <= col_width or total > 24) else 1
-
-                inner_table = Table.grid(expand=True, padding=(0, 1))
-                for _ in range(num_internal_cols):
-                    inner_table.add_column(ratio=1, no_wrap=True, overflow="ellipsis")
-
-                rows = math.ceil(total / num_internal_cols)
-                for r in range(rows):
-                    row_cells = []
-                    for c in range(num_internal_cols):
-                        idx = r + c * rows
-                        if idx < total:
-                            mod = sorted_mods[idx]
-                            name = get_site_name(mod)
-                            loud = f" [{ROSE}](loud)[/{ROSE}]" if is_loud(name, kind=list_kind) else ""
-                            row_cells.append(f"[{DIM}]·[/{DIM}] [{FG}]{name}[/{FG}]{loud}")
-                        else:
-                            row_cells.append("")
-                    inner_table.add_row(*row_cells)
-
-                p = Panel(
-                    inner_table,
-                    title=f"[bold {FG}]{cat_name.upper()}[/bold {FG}] [{EMERALD}]{total}[/{EMERALD}]",
-                    title_align="left",
-                    border_style=BORDER,
-                    box=box.ROUNDED,
-                    padding=(0, 1),
-                )
-                cat_panels.append(p)
-
-            console.print(
-                f"\n  [bold {EMERALD}]▄▄[/bold {EMERALD}] [bold {FG}]{scan_label} Modules[/bold {FG}] "
-                f"[{DIM}]({total_modules} modules across {len(categories)} categories)[/{DIM}]\n"
-            )
-
-            grid = Table.grid(expand=True, padding=(0, 1))
-            for _ in range(num_grid_cols):
-                grid.add_column(ratio=1)
-
-            for i in range(0, len(cat_panels), num_grid_cols):
-                row_panels = [cat_panels[i + c] if i + c < len(cat_panels) else "" for c in range(num_grid_cols)]
-                grid.add_row(*row_panels)
-
-            console.print(grid)
-            console.print()
-        except ImportError:
-            for cat_name, cat_path in sorted_cats:
-                modules = load_modules(cat_path)
-                sorted_mods = sorted(modules, key=lambda m: get_site_name(m).lower())
-                print(f"\n── {cat_name.upper()} ──")
-                for module in sorted_mods:
-                    name = get_site_name(module)
-                    loud = " (loud)" if is_loud(name, kind=list_kind) else ""
-                    print(f"  · {name}{loud}")
+        print_module_list(args)
         return
 
     try:

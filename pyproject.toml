@@ -4,7 +4,7 @@ build-backend = "flit_core.buildapi"
 
 [project]
 name = "doxxx"
-version = "1.6.0.0"
+version = "1.7.0.0"
 description = "Local-first OSINT suite for username, email, and phone reconnaissance with rich profile metadata and cross-scan analysis"
 readme = "README.md"
 license = {file = "LICENSE"}
@@ -48,6 +48,8 @@ name = "doxxx"
 [tool.flit.sdist]
 exclude = [
   "tests/",
+  "abandoned/",
+  "scripts/",
   "docs/",
   ".github/",
   ".git",
