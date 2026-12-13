@@ -51,7 +51,7 @@ jobs:
 
       - name: Run test suite
         run: |
-          uv venv
+          uv venv --clear
           uv pip install ".[dev]"
           uv run pytest -q
 
