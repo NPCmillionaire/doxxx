@@ -111,11 +111,12 @@ class Result:
         self.extra: dict[str, str | bool | int] = {}
         self.media: dict[str, str] = {}
         self.is_email = False
+        self.is_phone = False
         self.update(**kwargs)
 
     def update(self, **kwargs):
         # Added "url" to the list of fields allowed for dynamic updates
-        for field in ("username", "site_name", "category", "is_email", "url"):
+        for field in ("username", "site_name", "category", "is_email", "is_phone", "url"):
             if field in kwargs and kwargs[field] is not None:
                 setattr(self, field, kwargs[field])
 
@@ -186,7 +187,7 @@ class Result:
 
     def as_dict(self) -> dict:
         return {
-            "status": self.status.to_label(self.is_email),
+            "status": self.status.to_label(self.is_email or self.is_phone),
             "reason": self.get_reason(),
             "username": self.username,
             "site_name": self.site_name,
@@ -203,6 +204,8 @@ class Result:
 
         if self.is_email:
             data["email"] = data.pop("username")
+        elif self.is_phone:
+            data["phone"] = data.pop("username")
         data.pop("is_email", None)
         return data
 
@@ -269,7 +272,7 @@ class Result:
 
     def get_console_output(self, configs: ScanConfig | None = None) -> str:
         site_name = strip_terminal_controls(self.site_name)
-        status_text = self.status.to_label(self.is_email)
+        status_text = self.status.to_label(self.is_email or self.is_phone)
         username = ""
         if self.username:
             username = f" {ANSI_MUTED}{strip_terminal_controls(self.username)}{ANSI_RESET}"

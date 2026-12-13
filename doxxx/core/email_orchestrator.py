@@ -68,19 +68,21 @@ async def _async_worker(
     printed_cats: Optional[Set] = None,
     cat_override: Optional[str] = None,
     on_start: Optional[Callable[[str], None]] = None,
+    kind: str = "email",
 ) -> Result:
     async with sem:
         site_name = get_site_name(module)
         if on_start:
             on_start(site_name)
         func = get_scan_func(module)
-        actual_cat = cat_override or find_category(module) or "Email"
+        actual_cat = cat_override or find_category(module) or kind.capitalize()
 
         params = {
             "site_name": site_name.capitalize(),
             "username": email,
             "category": actual_cat,
-            "is_email": True,
+            "is_email": kind == "email",
+            "is_phone": kind == "phone",
         }
 
         if not func:
@@ -88,7 +90,7 @@ async def _async_worker(
                 f"{site_name} has no validate_ function", **params
             )
 
-        if not configs.allow_loud and is_loud(site_name, is_email=True):
+        if not configs.allow_loud and is_loud(site_name, kind=kind):
             return Result.skipped().update(**params)
 
         try:
@@ -117,6 +119,7 @@ async def _run_batch(
     printed_cats: Optional[Set] = None,
     cat_override: Optional[str] = None,
     sem: Optional[asyncio.Semaphore] = None,
+    kind: str = "email",
 ) -> List[Result]:
     if not modules:
         return []
@@ -131,7 +134,7 @@ async def _run_batch(
 
     category_map: Dict[str, List[ModuleType]] = {}
     for module in modules:
-        cat = cat_override or find_category(module) or "Email"
+        cat = cat_override or find_category(module) or kind.capitalize()
         display_cat = cat.capitalize()
         category_map.setdefault(display_cat, []).append(module)
 
@@ -155,6 +158,7 @@ async def _run_batch(
                         configs,
                         cat_override=cat_name,
                         on_start=on_start_cb,
+                        kind=kind,
                     )
                 )
                 t.add_done_callback(lambda t: progress.advance(task_id))

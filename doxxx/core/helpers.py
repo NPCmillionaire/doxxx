@@ -535,9 +535,29 @@ def load_categories(is_email: bool = False, no_nsfw: bool = False) -> Dict[str, 
     return categories
 
 
-def is_loud(name: str, is_email: bool = False) -> bool:
-    key = "email" if is_email else "user"
-    return name.lower() in LOUD_MODULES[key]
+@functools.lru_cache(maxsize=None)
+def load_phone_categories(no_nsfw: bool = False) -> Dict[str, Path]:
+    root = Path(__file__).resolve().parent.parent / "phone_scan"
+    return {
+        sub.name: sub.resolve()
+        for sub in root.iterdir()
+        if sub.is_dir() and "__" not in sub.name and not (no_nsfw and sub.name == "adult")
+    }
+
+
+def find_phone_module(name: str, no_nsfw: bool = False) -> List[ModuleType]:
+    name = name.lower()
+    return [
+        module
+        for category_path in load_phone_categories(no_nsfw).values()
+        for module in load_modules(category_path)
+        if module.__name__.split(".")[-1].lower() == name
+    ]
+
+
+def is_loud(name: str, is_email: bool = False, kind: Optional[str] = None) -> bool:
+    key = kind or ("email" if is_email else "user")
+    return name.lower() in LOUD_MODULES.get(key, [])
 
 
 def get_scan_func(module) -> Optional[Callable[[str], Any]]:
@@ -568,7 +588,11 @@ def find_category(module: ModuleType) -> str | None:
         return None
 
     category = Path(module_file).parent.name.lower()
-    if category in load_categories(False) or category in load_categories(True):
+    if (
+        category in load_categories(False)
+        or category in load_categories(True)
+        or category in load_phone_categories()
+    ):
         return category.capitalize()
 
     return None
