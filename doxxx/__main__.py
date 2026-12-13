@@ -40,6 +40,8 @@ from doxxx.core.email_orchestrator import (
 from doxxx.core.helpers import (
     ScanConfig,
     find_module,
+    find_phone_module,
+    load_phone_categories,
     get_proxy_count,
     get_site_name,
     is_loud,
@@ -66,6 +68,12 @@ from doxxx.core.loud_prompt import check_loud_module_permission
 from doxxx.core import limits
 from doxxx.core.patterns import expand_patterns_random, count_patterns
 from doxxx.core.terminal import strip_terminal_controls
+from doxxx.core.phone import detect_target_kind, normalize_phone
+from doxxx.core.phone_orchestrator import (
+    run_phone_category_batch,
+    run_phone_full_batch,
+    run_phone_module_batch,
+)
 
 # Color configs
 R = Fore.RED
@@ -90,6 +98,35 @@ def _arg_type(check):
     return convert
 
 
+def resolve_target(args) -> tuple:
+    """Resolve the positional target and -u/-e/-ph into (kind, value).
+
+    Returns (None, None) when no single target was given.
+    """
+    flags = [
+        ("username", args.username),
+        ("email", args.email),
+        ("phone", args.phone),
+    ]
+    given = [(kind, value) for kind, value in flags if value]
+    kind: str
+    value: str
+    if args.target and given:
+        raise ValueError("use either a positional target or a target flag, not both")
+    if args.target:
+        kind, value = detect_target_kind(args.target)
+    elif given:
+        kind, value = given[0]
+    else:
+        return None, None
+    if kind == "phone":
+        normalized = normalize_phone(value)
+        if not normalized:
+            raise ValueError(f"Invalid phone number: {value}")
+        value = normalized
+    return kind, value
+
+
 def _csv_names(value) -> tuple:
     """Split a repeatable, comma-separated -m/-c value into names."""
     if not value:
@@ -107,7 +144,14 @@ def main():
 
     parser = ResearchNoirArgumentParser(
         prog="doxxx",
-        description="find out how much of you is already out there — email & username OSINT recon.",
+        description="find out how much of you is already out there — email, username & phone OSINT recon.",
+    )
+
+    parser.add_argument(
+        "target",
+        nargs="?",
+        help="Email, phone number or username; the type is detected automatically "
+        "(a leading @ forces username)",
     )
 
     target_section = parser.add_argument_group("targets")
@@ -115,12 +159,16 @@ def main():
 
     group.add_argument("-u", "--username", help="Username to scan across platforms")
     group.add_argument("-e", "--email", help="Email to scan across platforms")
+    group.add_argument("-ph", "--phone", help="Phone number to scan (E.164 or US national format)")
 
     group.add_argument(
         "-uf", "--username-file", help="File containing usernames (one per line)"
     )
     group.add_argument(
         "-ef", "--email-file", help="File containing emails (one per line)"
+    )
+    group.add_argument(
+        "-pf", "--phone-file", help="File containing phone numbers (one per line)"
     )
 
     target_section.add_argument(
@@ -371,6 +419,28 @@ def main():
                     print(f"  · {name}{loud}")
         return
 
+    try:
+        target_kind, target_value = resolve_target(args)
+    except ValueError as e:
+        print(f"{R}[✘] Error: {e}{X}")
+        sys.exit(1)
+    if args.target and (args.username_file or args.email_file or args.phone_file):
+        print(f"{R}[✘] Error: use either a positional target or a target flag, not both{X}")
+        sys.exit(1)
+    args.username = target_value if target_kind == "username" else None
+    args.email = target_value if target_kind == "email" else None
+    is_phone = target_kind == "phone" or bool(args.phone_file)
+
+    if is_phone and args.email_domains:
+        print(f"{R}[✘] Error: --email-domains can only be used with username input.{X}")
+        sys.exit(1)
+    if is_phone and args.hudson_scan:
+        print(f"{R}[✘] Error: --hudson does not support phone numbers.{X}")
+        sys.exit(1)
+    if is_phone and args.cross_scan:
+        print(f"{Y}[!] --cross-scan does not support phone numbers yet; ignoring it.{X}")
+        args.cross_scan = False
+
     if args.email_domains and (args.email or args.email_file):
         print(f"{R}[✘] Error: --email-domains can only be used with username input.{X}")
         sys.exit(1)
@@ -386,7 +456,7 @@ def main():
             print(f"{R}[✘] Error: --email-domains requires at least one scope.{X}")
             sys.exit(1)
 
-    if not (args.username or args.email or args.username_file or args.email_file):
+    if not (args.username or args.email or args.username_file or args.email_file or is_phone):
         parser.print_help()
         return
 
@@ -442,8 +512,32 @@ def main():
         print_banner()
 
 
+    # Handle phone targets (no permutations)
+    if is_phone:
+        phone_targets = [target_value] if target_kind == "phone" else []
+        if args.phone_file:
+            try:
+                with open(args.phone_file, "r", encoding="utf-8") as f:
+                    for line in f:
+                        line = line.strip()
+                        if not line or line.startswith("#"):
+                            continue
+                        normalized = normalize_phone(line)
+                        if normalized:
+                            phone_targets.append(normalized)
+                        else:
+                            print(f"{Y}[!] Skipping invalid phone number: {line}{X}")
+            except FileNotFoundError:
+                print(f"{R}[✘] Error: File not found: {args.phone_file}{X}")
+                sys.exit(1)
+            if not phone_targets:
+                print(f"{R}[✘] Error: No valid phone numbers found in {args.phone_file}{X}")
+                sys.exit(1)
+            print(f"{C}[+] Loaded {len(phone_targets)} phone numbers from {args.phone_file}{X}")
+        is_email = False
+        targets_found = phone_targets
     # Handle bulk email file
-    if args.email_file:
+    elif args.email_file:
         try:
             with open(args.email_file, "r", encoding="utf-8") as f:
                 emails = [
@@ -511,8 +605,8 @@ def main():
 
     # Handle permutations (only for single username/email)
 
-    targets = []
-    for target_name in targets_found:
+    targets = list(targets_found) if is_phone else []
+    for target_name in ([] if is_phone else targets_found):
         username_targets = list(islice(expand_patterns_random(target_name), args.stop))
         temp_targets = username_targets
         if email_domains:
@@ -582,7 +676,10 @@ def main():
                 sys.exit(1)
 
             for m in requested_modules:
-                found = find_module(m.replace(".", "_"), is_email, args.no_nsfw)
+                if is_phone:
+                    found = find_phone_module(m.replace(".", "_"), args.no_nsfw)
+                else:
+                    found = find_module(m.replace(".", "_"), is_email, args.no_nsfw)
                 if not found:
                     print(
                         R
@@ -599,7 +696,11 @@ def main():
                 print(R + f"[✘] Error: No valid {'email' if is_email else 'user'} categories specified." + Style.RESET_ALL)
                 sys.exit(1)
 
-            categories_dict = load_categories(is_email, args.no_nsfw)
+            categories_dict = (
+                load_phone_categories(args.no_nsfw)
+                if is_phone
+                else load_categories(is_email, args.no_nsfw)
+            )
             for c in requested_categories:
                 cat_path = categories_dict.get(c)
                 if not cat_path:
@@ -618,7 +719,7 @@ def main():
             time.sleep(args.delay)
 
         shown_target = strip_terminal_controls(target)
-        mode_label = "email" if is_email else "username"
+        mode_label = "phone" if is_phone else ("email" if is_email else "username")
         console = get_console()
         console.print(
             f"\n  [bold {EMERALD}]›[/bold {EMERALD}] [{DIM}]target[/{DIM}]  "
@@ -632,11 +733,15 @@ def main():
 
 
         if args.module:
-            fn = run_email_module_batch if is_email else run_user_module
+            fn = (
+                run_phone_module_batch
+                if is_phone
+                else run_email_module_batch if is_email else run_user_module
+            )
             modules_to_run = []
             for module in validated_modules:
                 site_name = get_site_name(module)
-                if not config.allow_loud and is_loud(site_name, is_email):
+                if not config.allow_loud and not is_phone and is_loud(site_name, is_email):
                     if not check_loud_module_permission(site_name, target):
                         skipped = Result.skipped().update(
                             site_name=site_name,
@@ -656,7 +761,11 @@ def main():
                 target_results.extend(fn(modules_to_run, target, config))
 
         elif args.category:
-            fn = run_email_category_batch if is_email else run_user_category
+            fn = (
+                run_phone_category_batch
+                if is_phone
+                else run_email_category_batch if is_email else run_user_category
+            )
             for cat_path in validated_categories:
                 target_results.extend(
                     fn(
@@ -666,7 +775,11 @@ def main():
                     )
                 )
         else:
-            fn = run_email_full_batch if is_email else run_user_full
+            fn = (
+                run_phone_full_batch
+                if is_phone
+                else run_email_full_batch if is_email else run_user_full
+            )
             target_results.extend(fn(target, config))
 
 
