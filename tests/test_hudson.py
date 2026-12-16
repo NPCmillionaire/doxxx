@@ -236,3 +236,13 @@ def test_run_hudson_scan_clean_target_is_a_miss_not_an_error(monkeypatch):
 def test_run_hudson_scan_declined_returns_nothing(monkeypatch):
     monkeypatch.setattr(hudson, "check_hudson_permission", lambda target: False)
     assert hudson.run_hudson_scan("bob") == []
+
+
+def test_consent_prompt_cannot_be_rewritten_by_the_target(monkeypatch, capsys):
+    monkeypatch.setattr(hudson, "load_config", lambda: {"auto_hudson_prompt": True})
+    monkeypatch.setattr(hudson.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda *_: "n")
+
+    hudson.check_hudson_permission("bob\x1b[2K\rforged consent text")
+
+    assert "\x1b[2K" not in capsys.readouterr().out

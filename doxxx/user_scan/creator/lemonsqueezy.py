@@ -14,8 +14,9 @@ from urllib.parse import urlsplit
 
 from doxxx.core.impersonate import impersonate_validate
 from doxxx.core.result import Result
+from doxxx.core.subdomain import label_problem, on_domain
 
-_LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
+REDIRECTS = (301, 302, 307, 308)
 
 
 def _meta(page: str, prop: str) -> str:
@@ -29,10 +30,16 @@ def _profile(page: str):
     return {"name": _meta(page, "title")}, {"avatar": _meta(page, "image")}
 
 
+def _is_site(page: str) -> bool:
+    """A marker only a Lemon Squeezy account page carries (not the marketing site, app or status page)."""
+    return 'data-page=' in page and '"component":"Error"' not in html.unescape(page)
+
+
 def validate_lemonsqueezy(user: str) -> Result:
     """Check whether a Lemon Squeezy name is taken."""
-    if not _LABEL.fullmatch(user):
-        return Result.error("Not a valid Lemon Squeezy subdomain name")
+    problem = label_problem(user)
+    if problem:
+        return Result.error(f"Not a Lemon Squeezy account name: {problem}")
     url = f"https://{user.lower()}.lemonsqueezy.com"
 
     def process(response):
@@ -42,14 +49,14 @@ def validate_lemonsqueezy(user: str) -> Result:
         if status == 404 and '"component":"Error"' in payload and '"status":404' in payload:
             return Result.available(url=url)
 
-        if status == 200 and "data-page=" in page and '"component":"Error"' not in html.unescape(page):
+        if status == 200 and _is_site(page):
             extra, media = _profile(page)
             return Result.taken(url=url, extra=extra, media=media)
-
-        if status in (301, 302, 307, 308):
+        if status in REDIRECTS:
             host = (urlsplit(response.headers.get("location", "")).hostname or "").lower()
-            if host and not host.endswith("lemonsqueezy.com"):
-                # Only a live site is forwarded to its own custom domain.
+            if host and not on_domain(host, "lemonsqueezy.com", "lmsqueezy.com"):
+                # Unknown stores 404 and reserved names 403; only a live store forwards
+                # to the merchant's own domain.
                 return Result.taken(url=url, extra={"custom_domain": host})
         return Result.error(f"Unexpected Lemon Squeezy response (status {status})")
 

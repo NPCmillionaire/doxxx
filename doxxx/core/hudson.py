@@ -40,7 +40,7 @@ def check_hudson_permission(target: str) -> bool:
 
     print(f"\n{Y}[!] PRIVACY NOTICE & DISCLAIMER:{X}")
     print("    Hudson Rock is a third-party intelligence service.")
-    print(f"    By proceeding, the identifier '{C}{target}{Y}' will be sent to their API.")
+    print(f"    By proceeding, the identifier '{C}{strip_terminal_controls(target)}{Y}' will be sent to their API.")
     print(f"    They may log queries. We are not responsible for their data handling.{X}")
 
     while True:

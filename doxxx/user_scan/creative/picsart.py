@@ -1,4 +1,5 @@
-from doxxx.core.orchestrator import Result, generic_validate
+from doxxx.core.impersonate import impersonate_validate
+from doxxx.core.result import Result
 
 
 def validate_picsart(user: str) -> Result:
@@ -49,13 +50,8 @@ def validate_picsart(user: str) -> Result:
                     return Result.available(url=show_url)
             except Exception:
                 pass
-        elif response.status_code == 404:
-            return Result.available(url=show_url)
 
         return Result.error("Unexpected response body, report it via GitHub issues.", url=show_url)
 
-    headers = {
-        "Accept": "application/json",
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-    }
-    return generic_validate(url, process, show_url=show_url, headers=headers)
+    headers = {"Accept": "application/json"}
+    return impersonate_validate(url, process, show_url=show_url, headers=headers)

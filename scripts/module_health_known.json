@@ -309,6 +309,11 @@
   "category": "other",
   "claimed": "darkmage"
  },
+ "dreamstime": {
+  "kind": "user",
+  "category": "creative",
+  "claimed": "jonathancasey"
+ },
  "drupal_ru": {
   "kind": "user",
   "category": "dev",
@@ -1083,6 +1088,11 @@
   "kind": "user",
   "category": "community",
   "claimed": "TwoBs"
+ },
+ "picsart": {
+  "kind": "user",
+  "category": "creative",
+  "claimed": "picsart"
  },
  "pingvinus_ru": {
   "kind": "user",

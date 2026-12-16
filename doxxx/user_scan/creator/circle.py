@@ -2,7 +2,8 @@
 
 Communities live at ``https://{name}.circle.so``; both states are redirects.
 
-- existing community -> redirect into the community itself (same host)
+- existing community -> redirect into the community itself (same host), not to
+  the app's ``/users/sign_in``
 - unknown name       -> redirect to Circle's marketing site ``https://circle.so/``
 """
 
@@ -12,8 +13,9 @@ from urllib.parse import urlsplit
 
 from doxxx.core.impersonate import impersonate_validate
 from doxxx.core.result import Result
+from doxxx.core.subdomain import label_problem
 
-_LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
+REDIRECTS = (301, 302, 307, 308)
 
 
 def _meta(page: str, prop: str) -> str:
@@ -27,22 +29,35 @@ def _profile(page: str):
     return {"name": _meta(page, "title")}, {"avatar": _meta(page, "image")}
 
 
+def _is_site(page: str) -> bool:
+    """Circle answers both states with redirects, so a 200 page is never a verdict."""
+    return False
+
+
 def validate_circle(user: str) -> Result:
     """Check whether a Circle name is taken."""
-    if not _LABEL.fullmatch(user):
-        return Result.error("Not a valid Circle subdomain name")
+    problem = label_problem(user)
+    if problem:
+        return Result.error(f"Not a Circle account name: {problem}")
     url = f"https://{user.lower()}.circle.so"
 
     def process(response):
+        page = response.text
         status = response.status_code
-        if status in (301, 302, 307, 308) and response.headers.get("location", "").rstrip("/") == "https://circle.so":
+        location = response.headers.get("location", "")
+        if status in REDIRECTS and location.rstrip("/") == "https://circle.so":
             return Result.available(url=url)
 
-        location = response.headers.get("location", "")
-        host = (urlsplit(location).hostname or "").lower()
-        if status in (301, 302, 307, 308) and host == f"{user.lower()}.circle.so":
+        if status == 200 and _is_site(page):
+            extra, media = _profile(page)
+            return Result.taken(url=url, extra=extra, media=media)
+        target = urlsplit(location)
+        if (
+            status in REDIRECTS
+            and (target.hostname or "").lower() == f"{user.lower()}.circle.so"
+            and not target.path.startswith("/users/")
+        ):
             return Result.taken(url=url)
-
         return Result.error(f"Unexpected Circle response (status {status})")
 
     return impersonate_validate(url, process, show_url=url, allow_redirects=False)

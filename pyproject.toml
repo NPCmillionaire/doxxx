@@ -4,7 +4,7 @@ build-backend = "flit_core.buildapi"
 
 [project]
 name = "doxxx"
-version = "1.7.0.1"
+version = "1.7.0.2"
 description = "local-first OSINT in one CLI. usernames, emails, phones — 2,852 modules, recursive pivots, MCP for your agents. {zero keys} {zero telemetry} {zero rent}"
 readme = "README.md"
 license = {file = "LICENSE"}
@@ -17,6 +17,7 @@ maintainers = [
 
 dependencies = [
   "httpx[http2,brotli,zstd]>=0.27,<1",
+  "curl_cffi>=0.7,<1",
   "socksio>=1.0,<2",
   "colorama>=0.4,<1",
   "phonenumbers>=8.12,<10",

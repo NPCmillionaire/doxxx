@@ -1,33 +1,35 @@
+"""Dreamstime contributor availability validator.
+
+Contributor pages live at ``https://www.dreamstime.com/{user}_info``.
+
+- existing contributor -> 200, titled ``Name (User) - Contributor Profile on Dreamstime``
+- unknown name         -> 404, titled ``Error 404 \u2013 Dreamstime``
+"""
+
+import html
+import re
 import urllib.parse
 
-from doxxx.core.helpers import get_random_user_agent
-from doxxx.core.orchestrator import Result, generic_validate
+from doxxx.core.impersonate import impersonate_validate
+from doxxx.core.result import Result
+
+
+def _title(page: str) -> str:
+    match = re.search(r"<title[^>]*>(.*?)</title>", page, re.S | re.I)
+    return html.unescape(match.group(1)).strip() if match else ""
 
 
 def validate_dreamstime(user: str) -> Result:
-    encoded_user = urllib.parse.quote(user)
-    url = "https://www.dreamstime.com/{username}_info".replace("{username}", encoded_user)
-    show_url = f"https://www.dreamstime.com/{encoded_user}_info"
-    headers = {
-        "User-Agent": get_random_user_agent(),
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    }
+    encoded_user = urllib.parse.quote(user, safe="")
+    url = f"https://www.dreamstime.com/{encoded_user}_info"
 
     def process(response) -> Result:
-        status = response.status_code
+        title = _title(response.text)
+        if response.status_code == 404 and title.startswith("Error 404"):
+            return Result.available(url=url)
+        if response.status_code == 200 and "Contributor Profile on Dreamstime" in title:
+            name = title.split(" - Contributor Profile")[0]
+            return Result.taken(url=url, extra={"name": name.split(" (")[0]})
+        return Result.error(f"Unexpected Dreamstime response (status {response.status_code})")
 
-        if status in (404, 410):
-            return Result.available(url=show_url)
-
-        if status == 200:
-            return Result.taken(url=show_url)
-
-        return Result.error(f"Unexpected response status {status}")
-
-    return generic_validate(
-        url,
-        process,
-        headers=headers,
-        show_url=show_url,
-        follow_redirects=True,
-    )
+    return impersonate_validate(url, process, show_url=url, allow_redirects=False)

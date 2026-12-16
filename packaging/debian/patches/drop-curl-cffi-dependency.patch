@@ -1,0 +1,16 @@
+Description: Drop the curl_cffi runtime dependency
+ Kali has no python3-curl-cffi. doxxx falls back to plain httpx without it
+ (and says so once per run), so the package must not depend on it.
+Author: legit{biz} Research <research@legitbiz.xyz>
+Forwarded: not-needed
+
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -17,7 +17,6 @@
+ 
+ dependencies = [
+   "httpx[http2,brotli,zstd]>=0.27,<1",
+-  "curl_cffi>=0.7,<1",
+   "socksio>=1.0,<2",
+   "colorama>=0.4,<1",
+   "phonenumbers>=8.12,<10",

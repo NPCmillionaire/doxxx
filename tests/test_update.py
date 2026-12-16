@@ -82,3 +82,15 @@ def test_no_installer_is_a_clean_failure(monkeypatch, capsys):
 
     assert upd.update_self() is False
     assert "pip" in capsys.readouterr().out
+
+
+def test_uv_tool_update_keeps_installed_extras(tmp_path, monkeypatch):
+    (tmp_path / "uv-receipt.toml").write_text(
+        '[tool]\nrequirements = [{ name = "doxxx", extras = ["full", "mcp"] }]\n'
+    )
+    monkeypatch.setattr(upd.sys, "prefix", str(tmp_path))
+    monkeypatch.setattr(upd.shutil, "which", lambda name: "/usr/local/bin/uv" if name == "uv" else None)
+
+    assert upd._installer_command() == [
+        "/usr/local/bin/uv", "tool", "install", "--force", f"doxxx[full,mcp] @ {upd.GIT_URL}"
+    ]

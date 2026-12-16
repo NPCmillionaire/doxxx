@@ -618,3 +618,27 @@ def test_preferences_from_the_old_in_package_config_carry_over(tmp_path, monkeyp
     assert data["api_keys"] == {"x": "1"}
     assert data["auto_update_status"] is True
     assert json.loads(target.read_text())["auto_hudson_prompt"] is False
+
+
+def test_saving_a_preference_never_overwrites_an_unreadable_config(tmp_path):
+    config_file = tmp_path / "config.json"
+    broken = '{"api_keys": {"numverify": "secret"},}'
+    config_file.write_text(broken)
+
+    with pytest.raises(OSError):
+        save_config_value("auto_hudson_prompt", False, path=config_file)
+
+    assert config_file.read_text() == broken
+
+
+def test_api_keys_in_the_old_in_package_config_are_still_read(tmp_path, monkeypatch):
+    import doxxx.core.helpers as helpers
+
+    legacy = tmp_path / "legacy.json"
+    legacy.write_text(json.dumps({"api_keys": {"numverify_api_key": "k123"}}))
+    monkeypatch.delenv("DOXX_CONFIG", raising=False)
+    monkeypatch.delenv("NUMVERIFY_API_KEY", raising=False)
+    monkeypatch.setattr(helpers, "CONFIG_PATH", tmp_path / "missing" / "config.json")
+    monkeypatch.setattr(helpers, "LEGACY_CONFIG_PATH", legacy)
+
+    assert helpers.get_api_key("NUMVERIFY_API_KEY") == "k123"
