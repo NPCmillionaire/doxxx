@@ -28,7 +28,7 @@ async def validate_date24(email: str) -> Result:
             },
         )
         data = response.json()
-    except (RequestException, ValueError) as exc:
+    except RequestException + (ValueError,) as exc:
         return Result.error(exc, url=show_url)
 
     if response.status_code == 200 and isinstance(data, dict):

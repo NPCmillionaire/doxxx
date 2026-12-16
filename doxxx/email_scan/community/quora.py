@@ -45,5 +45,5 @@ async def validate_quora(email: str) -> Result:
         if state == "OK":
             return Result.available(url=SHOW_URL)
         return Result.error(f"Unexpected Quora signup state: {state}", url=SHOW_URL)
-    except (RequestException, ValueError, AttributeError) as exc:
+    except RequestException + (ValueError, AttributeError,) as exc:
         return Result.error(exc, url=SHOW_URL)

@@ -60,7 +60,7 @@ async def validate_trocvelo(email: str) -> Result:
                 "ip-forward": client_ip,
             },
         )
-    except (RequestException, ValueError) as exc:
+    except RequestException + (ValueError,) as exc:
         return Result.error(exc, url=SITE_URL)
 
     if response.status_code == 429:

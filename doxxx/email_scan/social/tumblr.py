@@ -129,12 +129,12 @@ def _check_sync(email: str) -> Result:
         else:
             return Result.error(f"Unexpected response (code: {code}, error: {error_msg}), report it via GitHub issues")
 
-    except (*RequestException, ValueError, KeyError, TypeError) as e:
+    except RequestException + (ValueError, KeyError, TypeError,) as e:
         return Result.error(f"unexpected exception: {e}")
 
 
 async def validate_tumblr(email: str) -> Result:
     try:
         return await asyncio.to_thread(_check_sync, email)
-    except (*RequestException, ValueError, TypeError) as e:
+    except RequestException + (ValueError, TypeError,) as e:
         return Result.error(f"unexpected exception: {e}")

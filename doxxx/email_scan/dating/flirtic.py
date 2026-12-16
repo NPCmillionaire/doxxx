@@ -14,7 +14,7 @@ async def validate_flirtic(email: str) -> Result:
             data={"action": "send", "email": email},
             allow_redirects=True,
         )
-    except (RequestException, ValueError) as exc:
+    except RequestException + (ValueError,) as exc:
         return Result.error(exc, url=show_url)
 
     if response.status_code != 200:

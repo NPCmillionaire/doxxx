@@ -28,5 +28,5 @@ async def validate_ekontakti(email: str) -> Result:
                 if availability.get("addressAlreadyInUse") is False:
                     return Result.available(url=show_url)
         return Result.error("Unexpected email validation response", url=show_url)
-    except (RequestException, ValueError) as exc:
+    except RequestException + (ValueError,) as exc:
         return Result.error(exc, url=show_url)

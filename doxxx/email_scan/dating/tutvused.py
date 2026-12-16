@@ -19,7 +19,7 @@ async def validate_tutvused(email: str) -> Result:
             data={"username_or_email": email},
         )
         data = response.json()
-    except (RequestException, ValueError) as exc:
+    except RequestException + (ValueError,) as exc:
         return Result.error(exc, url=show_url)
 
     if isinstance(data, dict):
