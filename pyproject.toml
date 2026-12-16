@@ -4,7 +4,7 @@ build-backend = "flit_core.buildapi"
 
 [project]
 name = "doxxx"
-version = "1.7.0.0"
+version = "1.7.0.1"
 description = "local-first OSINT in one CLI. usernames, emails, phones — 2,852 modules, recursive pivots, MCP for your agents. {zero keys} {zero telemetry} {zero rent}"
 readme = "README.md"
 license = {file = "LICENSE"}
@@ -73,3 +73,12 @@ testpaths = ["tests"]
 # Pin the rule set so local ruff (any version) matches CI (ruff==0.15.22 defaults).
 select = ["E4", "E7", "E9", "F"]
 ignore = ["E701", "E401"]
+
+[tool.mypy]
+# Catches names bound on only one branch (the --no-banner crash was one).
+enable_error_code = ["possibly-undefined"]
+
+[[tool.mypy.overrides]]
+# Type-check function bodies in the hand-written core, not just signatures.
+module = ["doxxx.__main__", "doxxx.cli.*", "doxxx.core.*", "doxxx.mcp.*", "doxxx.track.*", "doxxx.utils.*"]
+check_untyped_defs = true
