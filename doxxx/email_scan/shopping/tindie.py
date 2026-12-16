@@ -1,4 +1,4 @@
-from curl_cffi.requests.exceptions import RequestException
+from doxxx.core.impersonate import RequestException
 
 from doxxx.core.impersonate import impersonate_request_async
 from doxxx.core.result import Result

@@ -100,16 +100,26 @@ async def fetch_html(
     allow_impersonation: bool = True,
 ) -> str:
     """Fetch HTML with httpx; on bot walls, fall back to curl_cffi impersonation."""
+    httpx_html: str | None = None
+    httpx_exc: Exception | None = None
     try:
         html, status = await _fetch_with_httpx(url, timeout, proxy)
-        if status not in _TRIGGER_STATUSES:
+        if status not in _TRIGGER_STATUSES or not allow_impersonation:
             return html
-    except Exception:
+        httpx_html = html
+    except Exception as exc:
         if not allow_impersonation:
             raise
+        httpx_exc = exc
 
-    # Fall back to browser-impersonation.
-    html, status = await _fetch_with_curl_cffi(url, timeout, proxy)
+    # Fall back to browser-impersonation when curl_cffi is installed.
+    try:
+        html, status = await _fetch_with_curl_cffi(url, timeout, proxy)
+    except ImportError:
+        if httpx_html is not None:
+            return httpx_html
+        assert httpx_exc is not None
+        raise httpx_exc
     # We return whatever we got even if it's an error page — the scraper
     # will return an empty candidate and the tracker records the error.
     return html

@@ -1,8 +1,22 @@
 import asyncio
 import threading
-from typing import Callable, Literal, Optional
+from typing import Any, Callable, Literal, Optional
 
-from curl_cffi import requests as cffi
+import httpx
+
+try:
+    from curl_cffi import requests as cffi
+    from curl_cffi.requests.exceptions import RequestException as _CffiRequestException
+
+    HAS_CURL_CFFI = True
+    RequestException: tuple[type[Exception], ...] = (
+        _CffiRequestException,
+        httpx.HTTPError,
+    )
+except ImportError:  # pragma: no cover - optional dependency (e.g. Debian/Kali/Parrot)
+    cffi = None  # type: ignore[assignment]
+    HAS_CURL_CFFI = False
+    RequestException = (httpx.HTTPError,)
 
 from doxxx.core.helpers import get_global_timeout, get_proxy
 from doxxx.core.result import Result
@@ -10,23 +24,102 @@ from doxxx.core.result import Result
 DEFAULT_IMPERSONATE = "chrome"
 DEFAULT_TIMEOUT = 15.0
 
-_sessions: dict[tuple, cffi.Session] = {}
+_FALLBACK_USER_AGENT = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
+
+class _HttpxSessionAdapter:
+    """Drop-in subset of ``curl_cffi.requests.Session`` backed by ``httpx.Client``.
+
+    Used automatically when ``curl_cffi`` is not installed (for example, in
+    pure Debian/Kali/Parrot system packages where ``python3-curl-cffi`` is
+    unavailable).
+    """
+
+    def __init__(
+        self,
+        *,
+        impersonate: str = DEFAULT_IMPERSONATE,
+        proxies: Optional[dict[str, str]] = None,
+        timeout: Optional[float] = None,
+    ) -> None:
+        self.impersonate = impersonate
+        proxy = (proxies or {}).get("https") or (proxies or {}).get("http")
+        client_kwargs: dict[str, Any] = {
+            "headers": {"User-Agent": _FALLBACK_USER_AGENT},
+            "http2": True,
+        }
+        if proxy:
+            client_kwargs["proxy"] = proxy
+        if timeout is not None:
+            client_kwargs["timeout"] = timeout
+        self._client = httpx.Client(**client_kwargs)
+
+    @staticmethod
+    def _translate_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
+        translated = dict(kwargs)
+        if "allow_redirects" in translated:
+            translated["follow_redirects"] = translated.pop("allow_redirects")
+        return translated
+
+    def request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
+        return self._client.request(method, url, **self._translate_kwargs(kwargs))
+
+    def get(self, url: str, **kwargs: Any) -> httpx.Response:
+        return self._client.get(url, **self._translate_kwargs(kwargs))
+
+    def post(self, url: str, **kwargs: Any) -> httpx.Response:
+        return self._client.post(url, **self._translate_kwargs(kwargs))
+
+    def close(self) -> None:
+        self._client.close()
+
+
+_sessions: dict[tuple, Any] = {}
 _key_locks: dict[tuple, threading.Lock] = {}
 _warmed: set[tuple] = set()
 _lock = threading.Lock()
 
 
+def create_impersonate_session(
+    impersonate: str = DEFAULT_IMPERSONATE,
+    *,
+    proxy: Optional[str] = None,
+    timeout: Optional[float] = None,
+) -> Any:
+    """Create a standalone browser-impersonating session (or httpx fallback)."""
+    proxies = {"http": proxy, "https": proxy} if proxy else None
+    if cffi is not None:
+        kwargs: dict[str, Any] = {
+            # curl_cffi types this as a browser-name Literal; the value is a
+            # validated runtime string, so widen it here only.
+            "impersonate": impersonate,
+            "proxies": proxies,
+        }
+        if timeout is not None:
+            kwargs["timeout"] = timeout
+        return cffi.Session(**kwargs)  # type: ignore[arg-type]
+    return _HttpxSessionAdapter(
+        impersonate=impersonate,
+        proxies=proxies,
+        timeout=timeout,
+    )
+
+
 def impersonate_validate(
     url: str,
-    func: Callable[[cffi.Response], Result],
+    func: Callable[[Any], Result],
     warmup_url: Optional[str] = None,
     impersonate: str = DEFAULT_IMPERSONATE,
     show_url: Optional[str] = None,
     **kwargs,
 ) -> Result:
     """Like ``generic_validate`` but routes the request through a browser-
-    impersonating curl_cffi session, so it clears TLS-fingerprint bot walls
-    (e.g. DataDome) that reject Python's default TLS stack regardless of headers.
+    impersonating curl_cffi session (falling back to httpx if curl_cffi is not
+    installed), so it clears TLS-fingerprint bot walls (e.g. DataDome) when
+    ``curl_cffi`` is available.
 
     ``warmup_url`` is fetched once per session to obtain the clearance cookie the
     protected endpoint requires; a blocked warm-up still sets that cookie.
@@ -47,7 +140,7 @@ def impersonate_request(
     warmup_url: Optional[str] = None,
     impersonate: str = DEFAULT_IMPERSONATE,
     **kwargs,
-) -> cffi.Response:
+) -> Any:
     """Issue a single request through a warmed, cookie-persistent browser-
     impersonating session and return the raw response. Reuses the same cached
     session as ``impersonate_validate`` for a given (impersonate, proxy), so a
@@ -62,7 +155,7 @@ def impersonate_request(
 def get_warm_session(
     impersonate: str = DEFAULT_IMPERSONATE,
     warmup_url: Optional[str] = None,
-) -> cffi.Session:
+) -> Any:
     """Return the cached browser-impersonating session for the current proxy."""
     return _get_warm_session(impersonate, get_proxy(), warmup_url)
 
@@ -78,7 +171,7 @@ async def impersonate_request_async(
     warmup_url: Optional[str] = None,
     impersonate: str = DEFAULT_IMPERSONATE,
     **kwargs,
-) -> cffi.Response:
+) -> Any:
     """``impersonate_request`` for the async email modules. curl_cffi's session
     API is blocking, so it runs in a worker thread; the session cache is shared
     with the synchronous username modules, so cookies carry over either way.
@@ -95,21 +188,16 @@ async def impersonate_request_async(
 
 def _get_warm_session(
     impersonate: str, proxy: Optional[str], warmup_url: Optional[str]
-) -> cffi.Session:
+) -> Any:
     key = (impersonate, proxy)
     warmup_key = (*key, warmup_url)
     with _lock:
         session = _sessions.get(key)
         if session is None:
-            session = cffi.Session(
-                # curl_cffi types this as a browser-name Literal; the value is a
-                # validated runtime string, so widen it here only.
-                impersonate=impersonate,  # type: ignore[arg-type]
-                proxies={"http": proxy, "https": proxy} if proxy else None,
-            )
+            session = create_impersonate_session(impersonate, proxy=proxy)
             _sessions[key] = session
             _key_locks[key] = threading.Lock()
-            
+
         key_lock = _key_locks.get(key)
         if key_lock is None:
             key_lock = threading.Lock()

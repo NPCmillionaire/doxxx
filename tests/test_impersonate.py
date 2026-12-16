@@ -25,7 +25,10 @@ def _reset(monkeypatch):
     impersonate._sessions.clear()
     impersonate._warmed.clear()
     FakeSession.instances.clear()
-    monkeypatch.setattr(impersonate.cffi, "Session", FakeSession)
+    if impersonate.cffi is None:
+        monkeypatch.setattr(impersonate, "cffi", SimpleNamespace(Session=FakeSession))
+    else:
+        monkeypatch.setattr(impersonate.cffi, "Session", FakeSession)
     monkeypatch.setattr(impersonate, "get_proxy", lambda: None)
 
 
@@ -118,3 +121,41 @@ def test_get_warm_session_and_timeout(monkeypatch):
 
     timeout = impersonate.get_impersonate_timeout()
     assert timeout == impersonate.DEFAULT_TIMEOUT
+
+
+def test_httpx_fallback_when_curl_cffi_missing(monkeypatch):
+    impersonate._sessions.clear()
+    impersonate._warmed.clear()
+    monkeypatch.setattr(impersonate, "cffi", None)
+    monkeypatch.setattr(impersonate, "get_proxy", lambda: None)
+
+    recorded = []
+
+    class FakeHttpxClient:
+        def __init__(self, **kwargs):
+            self.init_kwargs = kwargs
+
+        def request(self, method, url, **kwargs):
+            recorded.append((method, url, kwargs))
+            return SimpleNamespace(status_code=200, headers={}, text="ok")
+
+        def get(self, url, **kwargs):
+            return self.request("GET", url, **kwargs)
+
+        def post(self, url, **kwargs):
+            return self.request("POST", url, **kwargs)
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(impersonate.httpx, "Client", FakeHttpxClient)
+
+    res = impersonate.impersonate_validate(
+        "https://site/profile", _process, warmup_url="https://site/"
+    )
+    assert res.status == Status.TAKEN
+    assert recorded[0][0] == "GET" and recorded[0][1] == "https://site/"
+    assert recorded[1][0] == "GET" and recorded[1][1] == "https://site/profile"
+    # allow_redirects must be translated to httpx's follow_redirects
+    assert recorded[1][2].get("follow_redirects") is False
+    assert "allow_redirects" not in recorded[1][2]

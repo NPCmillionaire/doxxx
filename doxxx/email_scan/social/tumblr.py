@@ -1,7 +1,7 @@
 import asyncio
 import re
 
-from curl_cffi import requests
+from doxxx.core.impersonate import RequestException, create_impersonate_session
 
 from doxxx.core.result import Result
 
@@ -17,8 +17,8 @@ PASSWORD_TOO_SHORT = 1030
 def _check_sync(email: str) -> Result:
     show_url = "https://tumblr.com"
 
-    # Use curl_cffi to impersonate a real Chrome browser
-    session: requests.Session = requests.Session(impersonate="chrome131", timeout=15.0)
+    # Use curl_cffi to impersonate a real Chrome browser (or httpx fallback)
+    session = create_impersonate_session(impersonate="chrome131", timeout=15.0)
 
     headers = {
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
@@ -129,12 +129,12 @@ def _check_sync(email: str) -> Result:
         else:
             return Result.error(f"Unexpected response (code: {code}, error: {error_msg}), report it via GitHub issues")
 
-    except (requests.exceptions.RequestException, ValueError, KeyError, TypeError) as e:
+    except (*RequestException, ValueError, KeyError, TypeError) as e:
         return Result.error(f"unexpected exception: {e}")
 
 
 async def validate_tumblr(email: str) -> Result:
     try:
         return await asyncio.to_thread(_check_sync, email)
-    except (requests.exceptions.RequestException, ValueError, TypeError) as e:
+    except (*RequestException, ValueError, TypeError) as e:
         return Result.error(f"unexpected exception: {e}")

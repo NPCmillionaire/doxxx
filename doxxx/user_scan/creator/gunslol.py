@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from html import unescape
 from urllib.parse import quote
 
-from curl_cffi.requests.exceptions import RequestException
+from doxxx.core.impersonate import RequestException
 
 from doxxx.core.helpers import is_valid_email
 from doxxx.core.impersonate import impersonate_request, impersonate_validate

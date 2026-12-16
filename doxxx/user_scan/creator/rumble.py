@@ -3,7 +3,7 @@ import json
 import re
 from urllib.parse import quote
 
-from curl_cffi.requests.exceptions import RequestException
+from doxxx.core.impersonate import RequestException
 
 from doxxx.core.impersonate import impersonate_request, impersonate_validate
 from doxxx.core.result import Result

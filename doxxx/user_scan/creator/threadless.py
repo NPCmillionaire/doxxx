@@ -2,10 +2,11 @@ import html
 import re
 from urllib.parse import quote, urljoin
 
-from curl_cffi.requests import Session
-from curl_cffi.requests.exceptions import RequestException
-
-from doxxx.core.impersonate import impersonate_request
+from doxxx.core.impersonate import (
+    RequestException,
+    create_impersonate_session,
+    impersonate_request,
+)
 from doxxx.core.result import Result
 
 SIGNUP_URL = "https://profile.threadless.com/artist/shops/"
@@ -16,7 +17,7 @@ def validate_threadless(user: str) -> Result:
     show_url = f"https://www.threadless.com/@{user}"
 
     try:
-        session: Session = Session(impersonate="chrome120")
+        session = create_impersonate_session(impersonate="chrome120")
         page = session.get(SIGNUP_URL, allow_redirects=True, timeout=10)
         token = CSRF_RE.search(page.text)
         if page.status_code != 200 or not token:

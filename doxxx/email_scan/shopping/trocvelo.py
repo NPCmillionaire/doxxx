@@ -3,7 +3,7 @@
 import base64
 import re
 
-from curl_cffi.requests.exceptions import RequestException
+from doxxx.core.impersonate import RequestException
 
 from doxxx.core.impersonate import impersonate_request_async
 from doxxx.core.nextjs import iter_next_app_flight_chunks

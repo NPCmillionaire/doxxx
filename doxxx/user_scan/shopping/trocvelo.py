@@ -2,7 +2,7 @@ import re
 import unicodedata
 from urllib.parse import urljoin
 
-from curl_cffi.requests.exceptions import RequestException
+from doxxx.core.impersonate import RequestException
 
 from doxxx.core.impersonate import impersonate_request
 from doxxx.core.result import Result

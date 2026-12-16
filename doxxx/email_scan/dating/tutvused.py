@@ -1,6 +1,6 @@
 import html
 
-from curl_cffi.requests.exceptions import RequestException
+from doxxx.core.impersonate import RequestException
 
 from doxxx.core.helpers import EMAIL_RE
 from doxxx.core.impersonate import impersonate_request_async
