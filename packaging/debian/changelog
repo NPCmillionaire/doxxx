@@ -1,3 +1,13 @@
+doxxx (1.7.0.2-0kali1) kali-dev; urgency=medium
+
+  * New upstream release: fixes end-of-scan crashes, update-check and
+    doxxx-track proxy leaks, and retires modules whose sites are gone.
+  * Depend on python3-brotli and python3-zstandard (httpx decoders).
+  * d/patches: drop the curl_cffi dependency upstream restored for PyPI;
+    Kali has no python3-curl-cffi and doxxx falls back to httpx without it.
+
+ -- legit{biz} Research <research@legitbiz.xyz>  Wed, 16 Dec 2026 12:00:00 -0500
+
 doxxx (1.7.0.1-0kali1) kali-dev; urgency=medium
 
   * Initial release for Kali (new tool request #10038).
