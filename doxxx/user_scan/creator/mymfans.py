@@ -3,8 +3,8 @@
 Creator pages live at ``https://mym.fans/{user}``.
 
 - unknown name     -> 404, titled ``There\u2019s nothing here...``
-- existing creator -> 200 page whose title names the handle. Anything else
-  (including a 200 that does not name the handle) is an error, never Found.
+- existing creator -> 200 page whose canonical URL is that profile. Anything
+  else (including a 200 for another page) is an error, never Found.
 """
 
 import html
@@ -31,7 +31,14 @@ def validate_mymfans(user: str) -> Result:
         if status == 404 and title.startswith("There\u2019s nothing here"):
             return Result.available(url=url)
 
-        if status == 200 and user.lower() in title.lower():
+        canonical = re.search(
+            r'<link[^>]+rel=["\']canonical["\'][^>]+href=["\']([^"\']+)', page, re.I
+        ) or re.search(r'<meta[^>]+property=["\']og:url["\'][^>]+content=["\']([^"\']+)', page, re.I)
+        if (
+            status == 200
+            and canonical
+            and canonical.group(1).rstrip("/").lower() == f"https://mym.fans/{user}".lower()
+        ):
             return Result.taken(url=url, extra={"name": title})
 
         return Result.error(f"Unexpected MYM response (status {status})")

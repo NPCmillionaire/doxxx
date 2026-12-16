@@ -6,6 +6,7 @@ from doxxx.core.impersonate import (
     create_impersonate_session,
     impersonate_request,
 )
+from doxxx.core.proxy import get_proxy
 from doxxx.core.result import Result
 
 SIGNUP_URL = "https://profile.threadless.com/artist/shops/"
@@ -21,8 +22,11 @@ def validate_threadless_shop(user: str) -> Result:
             url=show_url,
         )
 
+    session = None
     try:
-        session = create_impersonate_session(impersonate="chrome120")
+        # A fresh session per check (the signup flow needs its own cookies), on
+        # the module's bound scan proxy like every other request (--tor/--proxy).
+        session = create_impersonate_session(impersonate="chrome120", proxy=get_proxy())
         page = session.get(SIGNUP_URL, allow_redirects=True, timeout=10)
         token = CSRF_RE.search(page.text)
         if page.status_code != 200 or not token:
@@ -65,6 +69,9 @@ def validate_threadless_shop(user: str) -> Result:
             return Result.error("Unexpected Threadless response", url=show_url)
     except Exception as e:
         return Result.error(f"Threadless shop request failed: {e}", url=show_url)
+    finally:
+        if session is not None:
+            session.close()
 
 
 def _shop_profile(shop: str) -> tuple[dict, dict] | None:

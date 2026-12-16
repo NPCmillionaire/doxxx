@@ -2,7 +2,7 @@
 
 Member sites live at ``https://{name}.memberful.com``.
 
-- existing site -> redirect within the site (``/join``, ``/account``)
+- existing site -> redirect to its own ``/join`` page
 - unknown name  -> 404 "We couldn't find that page"
 """
 
@@ -12,8 +12,9 @@ from urllib.parse import urlsplit
 
 from doxxx.core.impersonate import impersonate_validate
 from doxxx.core.result import Result
+from doxxx.core.subdomain import label_problem
 
-_LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
+REDIRECTS = (301, 302, 307, 308)
 
 
 def _meta(page: str, prop: str) -> str:
@@ -27,10 +28,16 @@ def _profile(page: str):
     return {"name": _meta(page, "title")}, {"avatar": _meta(page, "image")}
 
 
+def _is_site(page: str) -> bool:
+    """Memberful answers both states with redirects, so a 200 page is never a verdict."""
+    return False
+
+
 def validate_memberful(user: str) -> Result:
     """Check whether a Memberful name is taken."""
-    if not _LABEL.fullmatch(user):
-        return Result.error("Not a valid Memberful subdomain name")
+    problem = label_problem(user)
+    if problem:
+        return Result.error(f"Not a Memberful account name: {problem}")
     url = f"https://{user.lower()}.memberful.com"
 
     def process(response):
@@ -39,11 +46,13 @@ def validate_memberful(user: str) -> Result:
         if status == 404 and "We couldn't find that page" in page:
             return Result.available(url=url)
 
-        host = (urlsplit(response.headers.get("location", "")).hostname or "").lower()
-        location = response.headers.get("location", "")
-        if status in (301, 302, 307, 308) and (location.startswith("/") or host == f"{user.lower()}.memberful.com"):
+        if status == 200 and _is_site(page):
+            extra, media = _profile(page)
+            return Result.taken(url=url, extra=extra, media=media)
+        target = urlsplit(response.headers.get("location", ""))
+        host = (target.hostname or f"{user.lower()}.memberful.com").lower()
+        if status in REDIRECTS and host == f"{user.lower()}.memberful.com" and target.path.startswith("/join"):
             return Result.taken(url=url)
-
         return Result.error(f"Unexpected Memberful response (status {status})")
 
     return impersonate_validate(url, process, show_url=url, allow_redirects=False)
