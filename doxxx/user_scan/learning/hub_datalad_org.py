@@ -1,7 +1,7 @@
 import urllib.parse
 
-from doxxx.core.helpers import get_random_user_agent
-from doxxx.core.orchestrator import Result, generic_validate
+from doxxx.core.impersonate import impersonate_validate
+from doxxx.core.result import Result
 
 
 def validate_hub_datalad_org(user: str) -> Result:
@@ -9,7 +9,6 @@ def validate_hub_datalad_org(user: str) -> Result:
     url = f"https://hub.datalad.org/api/v1/users/{encoded_user}"
     show_url = f"https://hub.datalad.org/{encoded_user}"
     headers = {
-        "User-Agent": get_random_user_agent(),
         "Accept": "application/json",
     }
 
@@ -62,10 +61,10 @@ def validate_hub_datalad_org(user: str) -> Result:
 
         return Result.error(f"Unexpected status code: {response.status_code}")
 
-    return generic_validate(
+    return impersonate_validate(
         url,
         process,
-        headers=headers,
         show_url=show_url,
-        follow_redirects=True,
+        headers=headers,
+        allow_redirects=True,
     )
