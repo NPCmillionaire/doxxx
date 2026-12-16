@@ -83,6 +83,21 @@ _warmed: set[tuple] = set()
 _lock = threading.Lock()
 
 
+def _enforce_global_timeout(session: Any) -> Any:
+    """Make a session's requests honour -t even when the caller passes its own
+    timeout (``get_warm_session().get(url, timeout=10)`` in a module)."""
+    original = session.request
+
+    def request(method: str, url: str, **kwargs: Any) -> Any:
+        global_timeout = get_global_timeout()
+        if global_timeout is not None:
+            kwargs["timeout"] = global_timeout
+        return original(method, url, **kwargs)
+
+    session.request = request
+    return session
+
+
 def create_impersonate_session(
     impersonate: str = DEFAULT_IMPERSONATE,
     *,
@@ -100,11 +115,13 @@ def create_impersonate_session(
         }
         if timeout is not None:
             kwargs["timeout"] = timeout
-        return cffi.Session(**kwargs)  # type: ignore[arg-type]
-    return _HttpxSessionAdapter(
-        impersonate=impersonate,
-        proxies=proxies,
-        timeout=timeout,
+        return _enforce_global_timeout(cffi.Session(**kwargs))  # type: ignore[arg-type]
+    return _enforce_global_timeout(
+        _HttpxSessionAdapter(
+            impersonate=impersonate,
+            proxies=proxies,
+            timeout=timeout,
+        )
     )
 
 
@@ -147,7 +164,10 @@ def impersonate_request(
     follow-up call (e.g. a profile API request) inherits the clearance cookie.
     """
     session = _get_warm_session(impersonate, get_proxy(), warmup_url)
-    kwargs.setdefault("timeout", _timeout())
+    if get_global_timeout() is not None:
+        kwargs["timeout"] = _timeout()
+    else:
+        kwargs.setdefault("timeout", _timeout())
     kwargs.setdefault("allow_redirects", False)
     return session.request(method, url, **kwargs)
 

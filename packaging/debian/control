@@ -9,6 +9,7 @@ Build-Depends:
  flit,
  pybuild-plugin-pyproject,
  python3-all,
+ python3-brotli,
  python3-colorama,
  python3-h2,
  python3-httpx,
@@ -18,6 +19,7 @@ Build-Depends:
  python3-anyio,
  python3-rich,
  python3-socksio,
+ python3-zstandard,
 Standards-Version: 4.7.0
 Homepage: https://github.com/legitbizXYZ/doxxx
 Vcs-Browser: https://github.com/legitbizXYZ/doxxx
@@ -29,6 +31,8 @@ Architecture: all
 Depends:
  ${misc:Depends},
  ${python3:Depends},
+ python3-brotli,
+ python3-zstandard,
 Suggests:
  python3-mcp,
  python3-pil,

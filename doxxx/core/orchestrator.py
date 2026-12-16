@@ -66,8 +66,8 @@ async def _async_worker(
             return Result.skipped().update(**params)
 
         async def _execute_once() -> Result:
+            module_timeout = (get_global_timeout() or 15.0) + 10.0
             try:
-                module_timeout = (get_global_timeout() or 15.0) + 10.0
                 if inspect.iscoroutinefunction(func):
                     return await asyncio.wait_for(func(username), timeout=module_timeout)
                 loop = asyncio.get_running_loop()

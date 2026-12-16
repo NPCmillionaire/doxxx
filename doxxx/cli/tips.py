@@ -79,7 +79,7 @@ def print_proxy_tip(results: Sequence[Result], has_proxy: bool = False) -> None:
             f"[{MUTED}], [/{MUTED}][bold {EMERALD}]--proxy <url>[/bold {EMERALD}]"
             f"[{MUTED}], [/{MUTED}][bold {EMERALD}]--tor[/bold {EMERALD}]"
             f"[{MUTED}], or save a pool via [/{MUTED}][bold {EMERALD}]doxxx proxy add[/bold {EMERALD}]"
-            f"[{MUTED}] + [/{MUTED}][bold {EMERALD}]--use-proxies[/{EMERALD}][{MUTED}].[/{MUTED}]"
+            f"[{MUTED}] + [/{MUTED}][bold {EMERALD}]--use-proxies[/bold {EMERALD}][{MUTED}].[/{MUTED}]"
         )
         print_callout("rate-limit / waf notice", body, accent=AMBER)
 

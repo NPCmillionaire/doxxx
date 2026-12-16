@@ -141,7 +141,7 @@ def test_pivots_from_bio_html_source_site_recorded():
 
 
 def test_bio_pivot_kind_rank_is_highest():
-    """BIO pivots rank above all other pivot kinds."""
+    """BIO has the highest rank number: the least vouched class, sorted last."""
     assert PivotKind.BIO.rank > PivotKind.HANDLE.rank
     assert PivotKind.BIO.rank > PivotKind.VERIFIED.rank
     assert PivotKind.BIO.rank > PivotKind.LINK.rank

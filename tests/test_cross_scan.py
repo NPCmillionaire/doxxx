@@ -235,3 +235,78 @@ def test_pivot_graph_cannot_exceed_the_validator_budget(monkeypatch):
     )
 
     assert calls == [("user0", 1)]
+
+
+BIO_FIRST_PASS = [
+    Result.taken(
+        username="janedoe",
+        site_name="Github",
+        category="Dev",
+        extra={"bio": "all my links: https://linktr.ee/janedoe"},
+    )
+]
+
+
+class _BioPage:
+    text = (
+        '<a href="https://github.com/janedoe">gh</a>'
+        '<a href="https://x.com/otherhandle">x</a>'
+    )
+
+
+def _stub_bio_scan(monkeypatch):
+    calls = {"fetched": [], "swept": [], "named": []}
+    monkeypatch.setattr(
+        "doxxx.core.cross_scan.impersonate_request",
+        lambda url, **kw: calls["fetched"].append(url) or _BioPage(),
+    )
+    monkeypatch.setattr(
+        "doxxx.core.cross_scan.run_user_full",
+        lambda username, configs: calls["swept"].append(username) or [],
+    )
+    monkeypatch.setattr(
+        "doxxx.core.cross_scan.run_user_module",
+        lambda modules, username, configs: calls["named"].append(username) or [],
+    )
+    return calls
+
+
+def test_link_in_bio_pages_obey_cross_links(monkeypatch):
+    """A link-in-bio page is links the owner typed, so --cross-links none and
+    verified neither fetch it nor follow it."""
+    calls = _stub_bio_scan(monkeypatch)
+
+    for links in ("none", "verified"):
+        run_cross_scan(
+            BIO_FIRST_PASS, ScanConfig(), CrossScanConfig(links=links, sweep=3, emails="none")
+        )
+
+    assert calls == {"fetched": [], "swept": [], "named": []}
+
+
+def test_bio_pivots_never_resweep_the_first_pass_target(monkeypatch):
+    calls = _stub_bio_scan(monkeypatch)
+
+    run_cross_scan(BIO_FIRST_PASS, ScanConfig(), CrossScanConfig(sweep=3, emails="none"))
+
+    assert calls["fetched"] == ["https://linktr.ee/janedoe"]
+    assert "janedoe" not in calls["swept"]
+    assert calls["swept"] == ["otherhandle"]
+
+
+def test_the_default_sweep_budget_is_not_eaten_by_the_call_cap(monkeypatch):
+    """A full username sweep costs every module (thousands of validators), which
+    must not stop the default --cross-sweep 3 after a single sweep."""
+    swept = []
+    monkeypatch.setattr(
+        "doxxx.core.cross_scan.run_user_full",
+        lambda username, configs: swept.append(username) or [],
+    )
+    monkeypatch.setattr(
+        "doxxx.core.cross_scan.run_user_module", lambda modules, username, configs: []
+    )
+    first = source(links="https://example1.com/ https://example2.com/ https://example3.com/")
+
+    run_cross_scan(first, ScanConfig(), CrossScanConfig(emails="none"))
+
+    assert sorted(swept) == ["example1", "example2", "example3"]

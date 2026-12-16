@@ -1,6 +1,7 @@
 from doxxx.core import helpers as hl
 from doxxx.utils import update as upd
 import subprocess
+import sys
 
 def test_default_config():
     configs = hl.load_config()
@@ -48,3 +49,36 @@ def test_update_self_prints_message_on_install_failure(monkeypatch, capsys):
     assert "Failed to update doxxx" in out
     assert len(calls) == 1
     assert calls[0][-1] == upd.GIT_URL
+
+
+def test_update_self_reports_failure(monkeypatch):
+    def fail(cmd, *a, **kw):
+        raise subprocess.CalledProcessError(1, cmd)
+
+    monkeypatch.setattr(subprocess, "check_call", fail)
+    monkeypatch.setattr(upd, "_installer_command", lambda: [sys.executable, "-m", "pip", "install", "--upgrade", upd.GIT_URL])
+
+    assert upd.update_self() is False
+
+
+def test_update_self_reports_success(monkeypatch):
+    monkeypatch.setattr(subprocess, "check_call", lambda cmd, *a, **kw: 0)
+    monkeypatch.setattr(upd, "_installer_command", lambda: [sys.executable, "-m", "pip", "install", "--upgrade", upd.GIT_URL])
+
+    assert upd.update_self() is True
+
+
+def test_uv_tool_installs_update_through_uv(tmp_path, monkeypatch):
+    """uv tool environments ship without pip, so ``python -m pip`` cannot work there."""
+    (tmp_path / "uv-receipt.toml").write_text("[tool]\n")
+    monkeypatch.setattr(upd.sys, "prefix", str(tmp_path))
+    monkeypatch.setattr(upd.shutil, "which", lambda name: "/usr/local/bin/uv" if name == "uv" else None)
+
+    assert upd._installer_command() == ["/usr/local/bin/uv", "tool", "install", "--force", upd.GIT_URL]
+
+
+def test_no_installer_is_a_clean_failure(monkeypatch, capsys):
+    monkeypatch.setattr(upd, "_installer_command", lambda: None)
+
+    assert upd.update_self() is False
+    assert "pip" in capsys.readouterr().out

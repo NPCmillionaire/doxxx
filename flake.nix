@@ -36,6 +36,8 @@
             socksio
             colorama
             h2
+            brotli
+            zstandard
             curl-cffi
             phonenumbers
             rich

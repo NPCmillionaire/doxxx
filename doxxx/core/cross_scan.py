@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from types import ModuleType
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
-from colorama import Fore, Style
+from doxxx.cli.theme import Fore, Style
 
 from doxxx.core import limits
 from doxxx.core.confidence import (
@@ -81,20 +81,6 @@ class CrossScanConfig:
     # leaving only the sites a pivot named.
     sweep: int = DEFAULT_SWEEP
     depth: int = DEFAULT_DEPTH
-
-
-def _validator_count(
-    modules: Optional[List[ModuleType]], *, is_email: bool, no_nsfw: bool
-) -> int:
-    """How many validators a sweep of ``modules`` starts.
-
-    ``None`` means every module of that scan type, which is what a full
-    sweep runs. The count is what the fan-out budget charges before the
-    sweep starts, so a sweep that cannot fit is not started.
-    """
-    if modules is not None:
-        return len(modules)
-    return sum(len(load_modules(path)) for path in load_categories(is_email, no_nsfw).values())
 
 
 def _bio_pivots(
@@ -180,10 +166,13 @@ def run_cross_scan(
         pivots = list(_fresh_pivots(source, cross_configs.links, swept, checked))
 
         # Round 1: fetch any link-in-bio pages named in the initial results
-        # and turn their outbound links into BIO pivots for this round.
-        if round_number == 1:
-            bio_pivots_list = _bio_pivots(results, bio_swept, charge)
-            pivots.extend(bio_pivots_list)
+        # and turn their outbound links into BIO pivots for this round. A bio
+        # page is links the owner typed, so only --cross-links all follows it,
+        # and its links face the same swept/checked filter as any other pivot.
+        if round_number == 1 and cross_configs.links == "all":
+            pivots.extend(
+                _unvisited(_bio_pivots(results, bio_swept, charge), swept, checked)
+            )
 
         ranked = _fresh_emails(source, cross_configs.emails, scanned_emails)
         if not pivots and not ranked:
@@ -211,10 +200,7 @@ def run_cross_scan(
 
         round_results: List[Result] = []
         if usernames:
-            user_cost = _validator_count(scope, is_email=False, no_nsfw=configs.no_nsfw)
             for username in usernames:
-                if not charge(user_cost):
-                    break
                 budget -= 1
                 swept.add(username.lower())
                 print(
@@ -239,10 +225,7 @@ def run_cross_scan(
             )
 
         if to_scan:
-            email_cost = _validator_count(email_modules, is_email=True, no_nsfw=configs.no_nsfw)
             for entry in to_scan:
-                if not charge(email_cost):
-                    break
                 budget -= 1
                 scanned_emails.add(entry.email)
                 email_ratings[entry.email] = entry.confidence
@@ -352,7 +335,12 @@ def _fresh_pivots(
     A swept username had every module run against it, so nothing about it is
     left to do; a named pair is done once that one site has been checked.
     """
-    pivots = select_pivots(extract_pivots(source), links)
+    return _unvisited(select_pivots(extract_pivots(source), links), swept, checked)
+
+
+def _unvisited(
+    pivots: Iterable[Pivot], swept: Set[str], checked: Set[Tuple[str, str]]
+) -> List[Pivot]:
     return [
         pivot
         for pivot in pivots

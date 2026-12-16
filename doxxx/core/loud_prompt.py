@@ -1,7 +1,6 @@
 import sys
-import json
-from colorama import Fore, Style
-from doxxx.core.helpers import load_config, _get_config_path
+from doxxx.cli.theme import Fore, Style
+from doxxx.core.helpers import load_config, save_config_value
 
 # Color configs
 R = Fore.RED
@@ -12,12 +11,11 @@ X = Style.RESET_ALL
 
 
 def update_loud_module_preference(show_prompt: bool):
-    """Updates the config file using the existing helper logic."""
-    cp = _get_config_path()
-    content = load_config()
-    content["auto_loud_single_module_prompt"] = show_prompt
-    cp.write_text(json.dumps(content, indent=2))
-
+    """Persist the prompt preference in the user config."""
+    try:
+        save_config_value("auto_loud_single_module_prompt", show_prompt)
+    except OSError as e:
+        print(f"{Y}[!] Could not save the preference: {e}{X}")
 
 def check_loud_module_permission(site_name: str, target: str) -> bool:
     """Disclaimers and prompts based on user config. Returns True if the

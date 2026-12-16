@@ -52,18 +52,21 @@ def test_permission_skips_prompt_when_disabled(monkeypatch):
 
 def test_permission_yes(monkeypatch):
     monkeypatch.setattr(hudson, "load_config", lambda: {"auto_hudson_prompt": True})
+    monkeypatch.setattr(hudson.sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda *_: "y")
     assert hudson.check_hudson_permission("bob") is True
 
 
 def test_permission_no(monkeypatch):
     monkeypatch.setattr(hudson, "load_config", lambda: {"auto_hudson_prompt": True})
+    monkeypatch.setattr(hudson.sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda *_: "n")
     assert hudson.check_hudson_permission("bob") is False
 
 
 def test_permission_dont_ask_again_saves_preference(monkeypatch):
     monkeypatch.setattr(hudson, "load_config", lambda: {"auto_hudson_prompt": True})
+    monkeypatch.setattr(hudson.sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda *_: "d")
 
     saved = {}
@@ -77,6 +80,7 @@ def test_permission_dont_ask_again_saves_preference(monkeypatch):
 
 def test_permission_reprompts_on_invalid_input(monkeypatch):
     monkeypatch.setattr(hudson, "load_config", lambda: {"auto_hudson_prompt": True})
+    monkeypatch.setattr(hudson.sys.stdin, "isatty", lambda: True)
     responses = iter(["bogus", "y"])
     monkeypatch.setattr("builtins.input", lambda *_: next(responses))
     assert hudson.check_hudson_permission("bob") is True
@@ -85,9 +89,7 @@ def test_permission_reprompts_on_invalid_input(monkeypatch):
 def test_update_hudson_preference_writes_config(tmp_path, monkeypatch):
     cfg_path = tmp_path / "config.json"
     cfg_path.write_text(json.dumps({"auto_update_status": True, "auto_hudson_prompt": True}))
-
-    monkeypatch.setattr(hudson, "_get_config_path", lambda: cfg_path)
-    monkeypatch.setattr(hudson, "load_config", lambda: json.loads(cfg_path.read_text()))
+    monkeypatch.setenv("DOXX_CONFIG", str(cfg_path))
 
     hudson.update_hudson_preference(False)
 
@@ -183,3 +185,54 @@ def test_run_hudson_scan_handles_exception(monkeypatch, capsys):
     hudson.run_hudson_scan("bob")
     out = capsys.readouterr().out
     assert "Error connecting to Hudson Rock" in out
+
+def test_permission_is_refused_without_a_terminal(monkeypatch):
+    """A piped or scripted run cannot answer the privacy prompt, so the
+    identifier is never sent to the third party."""
+    monkeypatch.setattr(hudson, "load_config", lambda: {"auto_hudson_prompt": True})
+    monkeypatch.setattr(hudson.sys.stdin, "isatty", lambda: False)
+
+    def no_prompt(*_):
+        raise AssertionError("prompted without a terminal")
+
+    monkeypatch.setattr("builtins.input", no_prompt)
+
+    assert hudson.check_hudson_permission("someone") is False
+
+
+def test_run_hudson_scan_returns_one_hit_per_infection(monkeypatch):
+    from doxxx.core.result import Status
+
+    monkeypatch.setattr(hudson, "check_hudson_permission", lambda target: True)
+    stealer = {
+        "stealer_family": "RedLine",
+        "date_compromised": "2024-01-01",
+        "operating_system": "Windows 10",
+        "computer_name": "DESKTOP-X",
+        "antiviruses": ["Defender"],
+        "top_logins": ["mail.example.com", "bank.example.com"],
+    }
+    response = DummyResponse(200, {"stealers": [stealer, dict(stealer, stealer_family="Raccoon")]})
+    monkeypatch.setattr(hudson.httpx, "Client", make_client_factory(response=response))
+
+    results = hudson.run_hudson_scan("bob")
+
+    assert [r.status for r in results] == [Status.TAKEN, Status.TAKEN]
+    assert [r.extra["stealer_family"] for r in results] == ["RedLine", "Raccoon"]
+    assert results[0].username == "bob"
+    assert results[0].site_name == "Hudson Rock"
+    assert "bank.example.com" in results[0].extra["top_logins"]
+
+
+def test_run_hudson_scan_clean_target_is_a_miss_not_an_error(monkeypatch):
+    from doxxx.core.result import Status
+
+    monkeypatch.setattr(hudson, "check_hudson_permission", lambda target: True)
+    for response in (DummyResponse(200, {"stealers": []}), DummyResponse(404)):
+        monkeypatch.setattr(hudson.httpx, "Client", make_client_factory(response=response))
+        assert [r.status for r in hudson.run_hudson_scan("bob")] == [Status.AVAILABLE]
+
+
+def test_run_hudson_scan_declined_returns_nothing(monkeypatch):
+    monkeypatch.setattr(hudson, "check_hudson_permission", lambda target: False)
+    assert hudson.run_hudson_scan("bob") == []

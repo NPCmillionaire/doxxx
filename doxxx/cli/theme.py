@@ -7,8 +7,10 @@ glyphs, console factory, progress bar, category dividers, and summary views.
 from __future__ import annotations
 
 import os
-from typing import Optional
+import sys
+from typing import Any, Optional
 
+from colorama import Fore as _ColoramaFore, Style as _ColoramaStyle
 from rich import box
 from rich.console import Console
 from rich.panel import Panel
@@ -57,6 +59,32 @@ ANSI_BORDER = _ansi_fg(BORDER)
 ANSI_AMBER = _ansi_fg(AMBER)
 ANSI_ROSE = _ansi_fg(ROSE)
 ANSI_RESET = "" if os.environ.get("NO_COLOR") is not None else "\x1b[0m"
+
+
+def _plain_stdout() -> bool:
+    """True when printed escape codes would land as literal garbage: NO_COLOR is
+    set, or stdout is a pipe/file rather than a terminal."""
+    if os.environ.get("NO_COLOR") is not None:
+        return True
+    try:
+        return sys.stdout is None or not sys.stdout.isatty()
+    except (AttributeError, ValueError):
+        return True
+
+
+class _NoColor:
+    """Stand-in for colorama's ``Fore``/``Style`` where every attribute is ''."""
+
+    def __getattr__(self, name: str) -> str:
+        if name.startswith("__"):
+            raise AttributeError(name)
+        return ""
+
+
+# Plain-print legacy output (errors, prompts, cross-scan) imports these instead
+# of colorama directly, so NO_COLOR and piped output carry no escape codes.
+Fore: Any = _NoColor() if _plain_stdout() else _ColoramaFore
+Style: Any = _NoColor() if _plain_stdout() else _ColoramaStyle
 
 # Geometric status glyphs
 GLYPH_TAKEN = "●"

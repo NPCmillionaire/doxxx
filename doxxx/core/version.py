@@ -2,6 +2,8 @@ import json
 import httpx
 from pathlib import Path
 
+from doxxx.core.proxy import get_proxy
+
 SCRIPT_DIR = Path(__file__).parent
 VERSION_FILE = SCRIPT_DIR.parent / "version.json"
 
@@ -18,20 +20,12 @@ def load_local_version():
         return "N/A", "error"
 
 
-def get_pypi_version(pypi_url):
-    try:
-        pypi_version = httpx.get(pypi_url, timeout=7).json()["info"]["version"]
-    except Exception as e:
-        print(e)
-        return None
-    return pypi_version
-
 def get_remote_version(url):
     """Read the "version" field from a remote version.json."""
     try:
-        return httpx.get(url, timeout=7).json()["version"]
-    except Exception as e:
-        print(e)
+        return httpx.get(url, timeout=7, proxy=get_proxy()).json()["version"]
+    except Exception:
+        # The caller reports the failure; the raw error can carry proxy credentials.
         return None
 
 if __name__ == "__main__":
