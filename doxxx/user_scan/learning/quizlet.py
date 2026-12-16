@@ -66,13 +66,13 @@ def validate_quizlet(user: str) -> Result:
 
 
 def _fallback_profiles(url: str, process) -> Result:
-    profiles = ("firefox", "safari")
-    for index, profile in enumerate(profiles):
+    result = Result.error("No browser profile was tried", url=url)
+    for profile in ("firefox", "safari"):
         result = impersonate_validate(url, process, show_url=url, impersonate=profile)
         blocked = result.status is Status.ERROR and any(
             word in result.get_reason().lower()
             for word in ("challenge", "denied")
         )
-        if not blocked or index == len(profiles) - 1:
+        if not blocked:
             return result
     return result

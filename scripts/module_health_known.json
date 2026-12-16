@@ -114,6 +114,11 @@
   "category": "community",
   "claimed": "bulava61"
  },
+ "beehiiv": {
+  "kind": "user",
+  "category": "creator",
+  "claimed": "tyler"
+ },
  "bestweapon_net": {
   "kind": "user",
   "category": "other",
@@ -163,6 +168,11 @@
   "kind": "user",
   "category": "social",
   "claimed": "PureDeNoticias"
+ },
+ "circle": {
+  "kind": "user",
+  "category": "creator",
+  "claimed": "community"
  },
  "clarity_fm": {
   "kind": "user",
@@ -504,6 +514,11 @@
   "category": "community",
   "claimed": "gutefrage"
  },
+ "ghost": {
+  "kind": "user",
+  "category": "creator",
+  "claimed": "demo"
+ },
  "gingerbread_org_uk": {
   "kind": "user",
   "category": "other",
@@ -664,6 +679,11 @@
   "category": "gaming",
   "claimed": "adam"
  },
+ "justforfans": {
+  "kind": "user",
+  "category": "creator",
+  "claimed": "DominicFord"
+ },
  "kakuyomu_jp": {
   "kind": "user",
   "category": "creator",
@@ -673,6 +693,11 @@
   "kind": "user",
   "category": "gaming",
   "claimed": "zioficus"
+ },
+ "kit": {
+  "kind": "user",
+  "category": "creator",
+  "claimed": "nathanbarry"
  },
  "kolektiva_media": {
   "kind": "user",
@@ -713,6 +738,11 @@
   "kind": "user",
   "category": "other",
   "claimed": "harris10"
+ },
+ "lemonsqueezy": {
+  "kind": "user",
+  "category": "creator",
+  "claimed": "makerkit"
  },
  "lib_reviews": {
   "kind": "user",
@@ -813,6 +843,11 @@
   "kind": "user",
   "category": "other",
   "claimed": "sos-detskie-derevni"
+ },
+ "memberful": {
+  "kind": "user",
+  "category": "creator",
+  "claimed": "demo"
  },
  "mendrulandia_es": {
   "kind": "user",
@@ -1089,6 +1124,11 @@
   "category": "learning",
   "claimed": "freddier"
  },
+ "podia": {
+  "kind": "user",
+  "category": "creator",
+  "claimed": "demo"
+ },
  "pokefarm": {
   "kind": "user",
   "category": "gaming",
@@ -1168,6 +1208,11 @@
   "kind": "user",
   "category": "creator",
   "claimed": "renate-van-holst"
+ },
+ "sellfy": {
+  "kind": "user",
+  "category": "creator",
+  "claimed": "demo"
  },
  "sessionize": {
   "kind": "user",
@@ -1263,6 +1308,11 @@
   "kind": "user",
   "category": "social",
   "claimed": "deutschewelle"
+ },
+ "stanstore": {
+  "kind": "user",
+  "category": "creator",
+  "claimed": "LovedByCreators"
  },
  "steampunker_ru": {
   "kind": "user",

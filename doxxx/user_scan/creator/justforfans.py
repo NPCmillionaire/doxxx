@@ -1,11 +1,17 @@
 """JustForFans username availability validator.
 
-JustForFans creator pages are at ``https://justforfans.com/{user}``. A taken
-username returns a 200 with profile content; an unavailable username returns
-a 404 or redirect. This module uses the impersonating transport.
+Creator pages live at ``https://justfor.fans/{user}`` (``justforfans.com``
+redirects there). Neither state is a page: the site answers with a redirect
+whose target names the state, so redirects are not followed.
+
+- existing creator -> 302 to ``/ageverify.php`` (profiles sit behind the age gate)
+- unknown name     -> 302 to ``/explore.php?error=usernotfound``
+
+Following the redirect lands every name on the same age-gate page, which is
+how the old marker check reported nonexistent names as Found.
 """
 
-import re
+from urllib.parse import quote
 
 from doxxx.core.impersonate import impersonate_validate
 from doxxx.core.result import Result
@@ -13,53 +19,21 @@ from doxxx.core.result import Result
 
 def validate_justforfans(user: str) -> Result:
     """Check whether a JustForFans creator username is taken."""
-    url = f"https://justforfans.com/{user}"
+    url = f"https://justfor.fans/{quote(user, safe='')}"
     show_url = url
 
     def process(response):
-        html = response.text
+        location = response.headers.get("location", "") or ""
 
-        # Not-found states.
-        if response.status_code == 404:
-            if "Page not found" in html or "404" in html:
+        if response.status_code in (301, 302, 303, 307, 308):
+            if "error=usernotfound" in location:
                 return Result.available(url=show_url)
-        if response.status_code in (301, 302):
-            location = response.headers.get("location", "")
-            if location.rstrip("/") == "https://justforfans.com" or "/home" in location:
-                return Result.available(url=show_url)
+            if "ageverify.php" in location:
+                return Result.taken(url=show_url)
 
-        # Taken state: verified by unique profile HTML markers.
-        if response.status_code == 200:
-            has_profile = any(
-                marker in html
-                for marker in (
-                    "profile",
-                    "bio",
-                    "photo",
-                )
-            )
-            # Confirm it's not just a generic login/landing page.
-            is_landing = "JustForFans" in html and ("Sign up" in html or "Log in" in html)
-            if has_profile and not is_landing:
-                extra: dict[str, str] = {}
-                # Extract creator name from og:title if present.
-                title = re.search(
-                    r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)',
-                    html,
-                    re.I,
-                )
-                if title:
-                    extra["display_name"] = title.group(1).strip()
-                avatar = re.search(
-                    r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)',
-                    html,
-                    re.I,
-                )
-                media: dict[str, str] = {}
-                if avatar:
-                    media["avatar"] = avatar.group(1).strip()
-                return Result.taken(extra=extra, media=media)
+        return Result.error(
+            f"Unexpected JustForFans response (status {response.status_code}, "
+            f"location {location[:80]!r})"
+        )
 
-        return Result.error(f"Unexpected JustForFans response (status {response.status_code})")
-
-    return impersonate_validate(url, process, show_url=show_url, allow_redirects=True)
+    return impersonate_validate(url, process, show_url=show_url, allow_redirects=False)

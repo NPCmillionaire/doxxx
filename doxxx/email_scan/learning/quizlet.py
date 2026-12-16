@@ -33,15 +33,16 @@ async def _check(email: str) -> Result:
                 responses = data.get("responses", [])
                 if responses and isinstance(responses, list):
                     validate_data = responses[0].get("data", {}).get("validateEmail", {})
-                    if "isValid" in validate_data:
-                        is_valid = validate_data["isValid"]
-                        if is_valid is False:
-                            extra = {}
-                            if validate_data.get("existingAccount"):
-                                extra["existing_account"] = validate_data["existingAccount"]
-                            return Result.taken(extra=extra if extra else None, url=show_url)
-                        elif is_valid is True:
-                            return Result.available(url=show_url)
+                    # isValid is false both for a registered address and for one
+                    # Quizlet rejects outright (bad domain, malformed); only the
+                    # registered case names the existing account.
+                    existing = validate_data.get("existingAccount")
+                    if existing:
+                        return Result.taken(extra={"existing_account": existing}, url=show_url)
+                    if validate_data.get("isValid") is True:
+                        return Result.available(url=show_url)
+                    if validate_data.get("isValid") is False:
+                        return Result.error("Quizlet rejected the address as invalid", url=show_url)
 
                 return Result.error("Unexpected response body, report it via GitHub issues", url=show_url)
 

@@ -53,8 +53,11 @@ async def _check(email: str) -> Result:
             msg = data.get("Message", "")
             field = data.get("Field", "")
 
-            if "already in use" in msg.lower() or field.lower() == "email":
+            if "already in use" in msg.lower():
                 return Result.taken(url=show_url)
+            if field.lower() == "email":
+                # e.g. "Invalid email domain": the address was rejected, not found
+                return Result.error(f"Bunny rejected the address: {msg[:60]}")
 
             if "passwords must have" in msg.lower():
                 return Result.available(url=show_url)

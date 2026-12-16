@@ -1,20 +1,46 @@
 import json
+import re
 from urllib.parse import quote
 
+from doxxx.core.nextjs import iter_next_app_flight_chunks
 from doxxx.core.orchestrator import generic_validate
 from doxxx.core.result import Result
 
 USER_DATA_MARKER = "globalData.user = "
+# The Next.js profile page passes the account as a "user" prop in its Flight stream.
+_FLIGHT_USER_RE = re.compile(r'"user":(?=\{"id":)')
+
+
+def _profile_data(document: str):
+    """The profile object, from the legacy Rails page or the Next.js Flight stream."""
+    decoder = json.JSONDecoder()
+    if USER_DATA_MARKER in document:
+        start = document.index(USER_DATA_MARKER) + len(USER_DATA_MARKER)
+        try:
+            return decoder.raw_decode(document[start:])[0]
+        except ValueError:
+            return None
+    flight = "".join(iter_next_app_flight_chunks(document))
+    for match in _FLIGHT_USER_RE.finditer(flight):
+        try:
+            data = decoder.raw_decode(flight, match.end())[0]
+        except ValueError:
+            continue
+        if isinstance(data, dict) and data.get("username"):
+            return data
+    return None
 
 
 def validate_inkitt(user: str) -> Result:
     url = f"https://www.inkitt.com/{quote(user, safe='')}"
 
     def process(response) -> Result:
-        try:
-            start = response.text.index(USER_DATA_MARKER) + len(USER_DATA_MARKER)
-            profile, _ = json.JSONDecoder().raw_decode(response.text[start:])
-        except (ValueError, TypeError):
+        # Inkitt's Next.js not-found page carries no profile payload at all.
+        if response.status_code == 404 and "Let\u2019s escape from 404" in response.text:
+            return Result.available()
+
+        profile = _profile_data(response.text)
+        if profile is None:
             return Result.error("Inkitt profile data was missing")
 
         if response.status_code == 404:
