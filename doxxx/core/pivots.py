@@ -311,11 +311,11 @@ class PivotKind(Enum):
     HANDLE = "handle"
     VERIFIED = "verified"
     LINK = "link"
-    # A link found on a link-in-bio landing page. The owner curated and
-    # published every link there, which vouches for far more than a free-text
-    # ``https://`` typed into a bio field: the page is the owner's chosen
-    # outbound graph. Highest rank, so a bio link beats the same handle's
-    # bare-handle pivot from an unrelated context.
+    # A link found on a link-in-bio landing page (Linktree, Beacons, ...). The
+    # owner typed every link there, one hop further from the scanned account
+    # than a free-text ``https://`` in its own profile, so it is the least
+    # vouched class: highest rank number, sorted last, and dropped wherever
+    # owner-typed links are (``--cross-links verified`` / ``none``).
     BIO = "bio"
 
     @property
@@ -400,7 +400,7 @@ def select_pivots(pivots: Iterable[Pivot], links: str = "all") -> List[Pivot]:
     keeps only handles the source site reported itself.
     """
     if links == "verified":
-        return [p for p in pivots if p.kind is not PivotKind.LINK]
+        return [p for p in pivots if p.kind not in (PivotKind.LINK, PivotKind.BIO)]
     if links == "none":
         return [p for p in pivots if p.kind is PivotKind.HANDLE]
     return list(pivots)

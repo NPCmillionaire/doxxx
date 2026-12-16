@@ -1,6 +1,7 @@
 import urllib.parse
 
-from doxxx.core.orchestrator import Result, generic_validate
+from doxxx.core.impersonate import impersonate_validate
+from doxxx.core.result import Result
 
 
 def validate_bucket(user: str) -> Result:
@@ -51,11 +52,11 @@ def validate_bucket(user: str) -> Result:
 
         return Result.error(f"Unexpected response status {response.status_code}")
 
-    return generic_validate(
+    return impersonate_validate(
         url,
         process,
+        show_url=show_url,
         headers=headers,
         params=params,
-        show_url=show_url,
-        follow_redirects=True,
+        allow_redirects=True,
     )

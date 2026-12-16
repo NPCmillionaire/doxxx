@@ -114,7 +114,8 @@ def build_parser() -> ResearchNoirArgumentParser:
         help="Override default concurrency limit (1-500, default: 60 user / 25 email)",
     )
     network_section.add_argument(
-        "-d", "--delay", type=_arg_type(limits.check_delay), default=0, help="Delay between requests"
+        "-d", "--delay", type=_arg_type(limits.check_delay), default=0,
+        help="Seconds to wait between targets (bulk files, permutations, --email-domains)"
     )
     network_section.add_argument(
         "--proxy",

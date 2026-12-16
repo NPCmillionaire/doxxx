@@ -1,69 +1,53 @@
-"""Ghost username availability validator.
+"""Ghost availability validator.
 
-Ghost is a popular publishing/newsletter platform. Creator publications
-live at ``https://{user}.ghost.io`` or ``https://{user}.substack.com``.
-A taken username returns a 200 with publication content; an unavailable
-username returns a 404 or redirect. This module uses the impersonating
-transport because Ghost may inspect TLS fingerprints.
+Ghost(Pro) sites live at ``https://{name}.ghost.io``.
 
-NOTE: Ghost publications use a subdomain format, so we probe the
-``{user}.ghost.io`` subdomain directly.
+- existing site -> 200 page whose generator meta names Ghost, or a redirect to its custom domain
+- unknown name  -> 404 "Domain error" page
 """
 
+import html
 import re
+from urllib.parse import urlsplit
+
 from doxxx.core.impersonate import impersonate_validate
 from doxxx.core.result import Result
 
+_LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
+
+
+def _meta(page: str, prop: str) -> str:
+    match = re.search(
+        r'<meta[^>]+property=["\']og:' + prop + r'["\'][^>]+content=["\']([^"\']+)', page, re.I
+    )
+    return html.unescape(match.group(1)).strip() if match else ""
+
+
+def _profile(page: str):
+    return {"name": _meta(page, "title")}, {"avatar": _meta(page, "image")}
+
 
 def validate_ghost(user: str) -> Result:
-    """Check whether a Ghost.io publication username is taken."""
-    url = f"https://{user}.ghost.io"
-    show_url = url
+    """Check whether a Ghost name is taken."""
+    if not _LABEL.fullmatch(user):
+        return Result.error("Not a valid Ghost subdomain name")
+    url = f"https://{user.lower()}.ghost.io"
 
     def process(response):
-        html = response.text
+        page = response.text
+        status = response.status_code
+        if status == 404 and "Domain error" in page:
+            return Result.available(url=url)
 
-        # Not-found states: Ghost returns 404 for non-existent subdomains.
-        if response.status_code == 404:
-            if "Page not found" in html or "404" in html:
-                return Result.available(url=show_url)
-        if response.status_code in (301, 302):
-            location = response.headers.get("location", "")
-            if location.rstrip("/") == "https://ghost.io" or "/home" in location:
-                return Result.available(url=show_url)
+        if status == 200 and re.search(r'<meta name="generator" content="Ghost', page):
+            extra, media = _profile(page)
+            return Result.taken(url=url, extra=extra, media=media)
 
-        # Taken state: verified by unique publication HTML markers.
-        if response.status_code == 200:
-            has_publication = any(
-                marker in html
-                for marker in (
-                    "publication",
-                    "post",
-                    "article",
-                )
-            )
-            # Confirm it's not just a generic landing page.
-            is_landing = "Ghost" in html and ("Sign up" in html or "Log in" in html)
-            if has_publication and not is_landing:
-                extra: dict[str, str] = {}
-                # Extract publication name from og:title if present.
-                title = re.search(
-                    r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)',
-                    html,
-                    re.I,
-                )
-                if title:
-                    extra["display_name"] = title.group(1).strip()
-                avatar = re.search(
-                    r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)',
-                    html,
-                    re.I,
-                )
-                media: dict[str, str] = {}
-                if avatar:
-                    media["avatar"] = avatar.group(1).strip()
-                return Result.taken(extra=extra, media=media)
+        if status in (301, 302, 307, 308):
+            host = (urlsplit(response.headers.get("location", "")).hostname or "").lower()
+            if host and not host.endswith("ghost.io"):
+                # Only a live site is forwarded to its own custom domain.
+                return Result.taken(url=url, extra={"custom_domain": host})
+        return Result.error(f"Unexpected Ghost response (status {status})")
 
-        return Result.error(f"Unexpected Ghost response (status {response.status_code})")
-
-    return impersonate_validate(url, process, show_url=show_url, allow_redirects=True)
+    return impersonate_validate(url, process, show_url=url, allow_redirects=False)

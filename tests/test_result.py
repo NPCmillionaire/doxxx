@@ -332,3 +332,13 @@ def test_extra_update_preserves_bool_and_int_values():
     res.update(extra={"is_verified": True, "follower_count": 42})
     assert res.extra["is_verified"] is True
     assert res.extra["follower_count"] == 42
+
+
+def test_an_exception_without_a_message_still_reads_as_a_reason():
+    """httpx raises ReadTimeout() with no text; the reason must not end in ': '."""
+    import httpx
+
+    reason = Result.error(httpx.ReadTimeout("")).get_reason()
+
+    assert reason == "ReadTimeout: Request timed out"
+    assert Result.error(ValueError()).get_reason() == "ValueError"

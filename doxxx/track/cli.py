@@ -3,7 +3,7 @@
 import argparse
 
 from doxxx.track.models import CheckResult
-from doxxx.track.tracker import PriceTracker, product_slug
+from doxxx.track.tracker import PriceTracker, TrackConfig, product_slug
 
 
 def _print_check_result(result: CheckResult) -> None:
@@ -29,8 +29,17 @@ def _print_check_result(result: CheckResult) -> None:
         print(f"  Change: {direction} {change} ({pct}) from {prev}")
 
 
+def _tracker(args: argparse.Namespace) -> PriceTracker:
+    """Build the tracker with the global network flags; they were parsed and then
+    dropped, so a --proxy run fetched every page from the real IP."""
+    return PriceTracker(
+        store_arg=args.store,
+        config=TrackConfig(timeout=args.timeout, proxy=args.proxy),
+    )
+
+
 def _add(args: argparse.Namespace) -> None:
-    tracker = PriceTracker(store_arg=args.store)
+    tracker = _tracker(args)
     product = tracker.add(
         args.url,
         name=args.name,
@@ -42,7 +51,7 @@ def _add(args: argparse.Namespace) -> None:
 
 
 def _remove(args: argparse.Namespace) -> None:
-    tracker = PriceTracker(store_arg=args.store)
+    tracker = _tracker(args)
     removed = tracker.remove(args.id)
     if removed:
         print(f"[✓] Removed product with ID: {args.id}")
@@ -51,7 +60,7 @@ def _remove(args: argparse.Namespace) -> None:
 
 
 def _list(args: argparse.Namespace) -> None:
-    tracker = PriceTracker(store_arg=args.store)
+    tracker = _tracker(args)
     products = tracker.list_products()
     if not products:
         print("[i] No products are being tracked.")
@@ -68,7 +77,7 @@ def _list(args: argparse.Namespace) -> None:
 
 
 def _check(args: argparse.Namespace) -> None:
-    tracker = PriceTracker(store_arg=args.store)
+    tracker = _tracker(args)
     results = tracker.check(product_ids=args.targets)
     if not results:
         print("[i] No matching products found.")
@@ -78,7 +87,7 @@ def _check(args: argparse.Namespace) -> None:
 
 
 def _history(args: argparse.Namespace) -> None:
-    tracker = PriceTracker(store_arg=args.store)
+    tracker = _tracker(args)
     records = tracker.history(args.target, limit=args.limit)
     if not records:
         print(f"[i] No history found for {args.target}.")
@@ -108,11 +117,8 @@ def main() -> None:
     parser.add_argument(
         "--proxy", type=str, default=None, help="Proxy URL for HTTP requests."
     )
-    parser.add_argument(
-        "--allow-loud",
-        action="store_true",
-        help="Allow scanning sites that may send notifications or emails.",
-    )
+    # Accepted so existing scripts keep working; the tracker has no loud checks.
+    parser.add_argument("--allow-loud", action="store_true", help=argparse.SUPPRESS)
 
     subparsers = parser.add_subparsers(dest="command", required=True)
 

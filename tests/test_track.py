@@ -148,19 +148,47 @@ def test_get_store_sqlite_path():
     store.close()
 
 
-def test_tracker_check_with_mock_fetcher():
-    JsonStore("/tmp/test-price-tracker.json")
-    tracker = PriceTracker(store_arg=None, config=TrackConfig(fetcher=lambda url: "<html></html>"))
+def test_tracker_check_with_mock_fetcher(tmp_path):
+    tracker = PriceTracker(
+        store_arg=str(tmp_path / "tracker.json"),
+        config=TrackConfig(fetcher=lambda url: "<html></html>"),
+    )
     results = tracker.check(product_ids=["/"])
     # Should handle gracefully without crashing
     for result in results:
         assert isinstance(result, CheckResult)
 
 
-def test_price_tracker_add_and_list():
-    tracker = PriceTracker(store_arg=None, config=TrackConfig())
+def test_price_tracker_add_and_list(tmp_path):
+    tracker = PriceTracker(store_arg=str(tmp_path / "tracker.json"), config=TrackConfig())
     product = tracker.add("https://example.com/prod", name="Prod", currency="USD")
     assert product.url == "https://example.com/prod"
     products = tracker.list_products()
     assert len(products) >= 1
     tracker.remove(product.id)
+
+
+def test_cli_network_flags_reach_the_tracker(monkeypatch):
+    """--proxy and --timeout were parsed and then dropped, so requests went direct."""
+    import sys
+
+    from doxxx.track import cli as track_cli
+
+    seen = {}
+
+    class FakeTracker:
+        def __init__(self, store_arg=None, config=None):
+            seen["config"] = config
+
+        def list_products(self):
+            return []
+
+    monkeypatch.setattr(track_cli, "PriceTracker", FakeTracker)
+    monkeypatch.setattr(
+        sys, "argv", ["doxxx-track", "--proxy", "socks5h://127.0.0.1:9050", "-t", "7", "list"]
+    )
+
+    track_cli.main()
+
+    assert seen["config"].proxy == "socks5h://127.0.0.1:9050"
+    assert seen["config"].timeout == 7

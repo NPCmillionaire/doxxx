@@ -21,6 +21,11 @@ def validate_directme(user: str) -> Result:
         document = response.text
         if response.status_code == 404 and _NOT_FOUND in response.text:
             return Result.available()
+        # Direct.me now answers unknown handles with a redirect to its 404 page.
+        if response.status_code in (301, 302, 307, 308) and response.headers.get(
+            "location", ""
+        ).rstrip("/").endswith("/404"):
+            return Result.available()
         if response.status_code != 200:
             return Result.error(f"Unexpected response status: {response.status_code}")
 
@@ -39,7 +44,7 @@ def validate_directme(user: str) -> Result:
         }
         return Result.taken(extra=extra, media={"avatar": _meta(document, "og:image")})
 
-    return impersonate_validate(url, process, show_url=url, allow_redirects=True)
+    return impersonate_validate(url, process, show_url=url, allow_redirects=False)
 
 
 def _is_profile(document: str, user: str) -> bool:

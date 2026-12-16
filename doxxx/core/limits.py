@@ -33,10 +33,10 @@ MAX_CROSS_DEPTH = 5
 # sweep walks every module of that target's kind.
 MAX_CROSS_SWEEP = 20
 
-# Validator calls one cross-scan may start, shared by rounds, sweeps, named
-# sites, and email pivots. A username sweep is hundreds of calls, so this
-# still covers the default sweep of 3 and stops a pivot graph from
-# multiplying past it.
+# Named-site checks and link-in-bio fetches one cross-scan may start across all
+# rounds, so a pivot graph cannot multiply without bound. Full sweeps are not
+# charged here: each costs every module of its scan type (thousands of
+# validators) and is already bounded by --cross-sweep (MAX_CROSS_SWEEP).
 MAX_CROSS_CALLS = 4000
 
 # Max automatic proxy rotation retries per module on block/transport errors.

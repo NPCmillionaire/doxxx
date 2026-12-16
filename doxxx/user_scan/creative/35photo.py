@@ -33,7 +33,11 @@ def validate_35photo(user):
                 pass
             return Result.taken(extra=extra, media=media)
 
-        if "Catalogs of professional author" in response.text or response.status_code == 302:
+        # Unknown authors get an explicit 404 page; an unexplained redirect is
+        # not evidence either way.
+        if response.status_code == 404 and "Page not found \u2014 35PHOTO" in response.text:
+            return Result.available()
+        if "Catalogs of professional author" in response.text:
             return Result.available()
 
         return Result.error("Unexpected response body, report it via GitHub issues.")

@@ -1,0 +1,7 @@
+#!/usr/bin/make -f
+
+export PYBUILD_NAME = doxxx
+export PYBUILD_TEST_ARGS = -q --ignore=tests/test_mcp.py
+
+%:
+	dh $@ --buildsystem=pybuild

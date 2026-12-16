@@ -1,65 +1,49 @@
-"""Memberful username availability validator.
+"""Memberful availability validator.
 
-Memberful is a membership platform for creators. Membership sites live at
-``https://{user}.memberful.com``. A taken username returns a 200 with
-membership content; an unavailable username returns a 404 or redirect.
-This module uses the impersonating transport.
+Member sites live at ``https://{name}.memberful.com``.
+
+- existing site -> redirect within the site (``/join``, ``/account``)
+- unknown name  -> 404 "We couldn't find that page"
 """
 
+import html
 import re
+from urllib.parse import urlsplit
+
 from doxxx.core.impersonate import impersonate_validate
 from doxxx.core.result import Result
 
+_LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
+
+
+def _meta(page: str, prop: str) -> str:
+    match = re.search(
+        r'<meta[^>]+property=["\']og:' + prop + r'["\'][^>]+content=["\']([^"\']+)', page, re.I
+    )
+    return html.unescape(match.group(1)).strip() if match else ""
+
+
+def _profile(page: str):
+    return {"name": _meta(page, "title")}, {"avatar": _meta(page, "image")}
+
 
 def validate_memberful(user: str) -> Result:
-    """Check whether a Memberful membership username is taken."""
-    url = f"https://{user}.memberful.com"
-    show_url = url
+    """Check whether a Memberful name is taken."""
+    if not _LABEL.fullmatch(user):
+        return Result.error("Not a valid Memberful subdomain name")
+    url = f"https://{user.lower()}.memberful.com"
 
     def process(response):
-        html = response.text
+        page = response.text
+        status = response.status_code
+        if status == 404 and "We couldn't find that page" in page:
+            return Result.available(url=url)
 
-        # Not-found states.
-        if response.status_code == 404:
-            if "Page not found" in html or "404" in html:
-                return Result.available(url=show_url)
-        if response.status_code in (301, 302):
-            location = response.headers.get("location", "")
-            if location.rstrip("/") == "https://memberful.com" or "/home" in location:
-                return Result.available(url=show_url)
+        host = (urlsplit(response.headers.get("location", "")).hostname or "").lower()
+        location = response.headers.get("location", "")
+        if status in (301, 302, 307, 308) and (location.startswith("/") or host == f"{user.lower()}.memberful.com"):
+            return Result.taken(url=url)
 
-        # Taken state: verified by unique membership HTML markers.
-        if response.status_code == 200:
-            has_membership = any(
-                marker in html
-                for marker in (
-                    "membership",
-                    "subscribe",
-                    "plan",
-                )
-            )
-            # Confirm it's not just a generic landing page.
-            is_landing = "Memberful" in html and ("Sign up" in html or "Log in" in html)
-            if has_membership and not is_landing:
-                extra: dict[str, str] = {}
-                # Extract name from og:title if present.
-                title = re.search(
-                    r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)',
-                    html,
-                    re.I,
-                )
-                if title:
-                    extra["display_name"] = title.group(1).strip()
-                avatar = re.search(
-                    r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)',
-                    html,
-                    re.I,
-                )
-                media: dict[str, str] = {}
-                if avatar:
-                    media["avatar"] = avatar.group(1).strip()
-                return Result.taken(extra=extra, media=media)
+        return Result.error(f"Unexpected Memberful response (status {status})")
 
-        return Result.error(f"Unexpected Memberful response (status {response.status_code})")
-
-    return impersonate_validate(url, process, show_url=show_url, allow_redirects=True)
+    return impersonate_validate(url, process, show_url=url, allow_redirects=False)

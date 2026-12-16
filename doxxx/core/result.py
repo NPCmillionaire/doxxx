@@ -116,6 +116,9 @@ class Result:
         self.media: dict[str, str] = {}
         self.is_email = False
         self.is_phone = False
+        # The target a scan started from; cross-scan hits keep their seed so
+        # exports group them with the target that led to them.
+        self.seed_target: str | None = None
         self.update(**kwargs)
 
     def update(self, **kwargs):
@@ -189,6 +192,12 @@ class Result:
             return self.reason
 
         msg = humanize_exception(self.reason)
+        if not msg:
+            # httpx raises timeouts with no text at all; say what happened.
+            if "timeout" in type(self.reason).__name__.lower():
+                msg = "Request timed out"
+            else:
+                return type(self.reason).__name__
         return f"{type(self.reason).__name__}: {msg.capitalize()}"
 
     def as_dict(self) -> dict:

@@ -439,7 +439,18 @@ EMAIL_DOMAIN_SCOPES: Dict[str, tuple[str, ...]] = {
     ),
 }
 
-CONFIG_PATH = Path(__file__).parent.parent / "config.json"
+# User config (preferences, API keys) lives beside the saved proxy pool, outside
+# the installed package: site-packages is replaced on every upgrade and may be
+# shared or read-only.
+CONFIG_PATH = Path.home() / ".config" / "doxxx" / "config.json"
+# Where releases before the move kept it. Read once to carry preferences over.
+LEGACY_CONFIG_PATH = Path(__file__).parent.parent / "config.json"
+
+DEFAULT_CONFIG: Dict[str, Any] = {
+    "auto_update_status": True,
+    "auto_hudson_prompt": True,
+    "auto_loud_single_module_prompt": True,
+}
 
 
 @dataclass(frozen=True)
@@ -659,24 +670,44 @@ def _get_config_path(path: str | Path | None = None) -> Path:
     return CONFIG_PATH
 
 
+def _read_config_file(cp: Path) -> Optional[dict]:
+    try:
+        data = json.loads(cp.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _write_config_file(cp: Path, content: dict) -> None:
+    """Write the config readable by its owner only: it can hold API keys."""
+    cp.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(cp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(json.dumps(content, indent=2))
+    try:
+        os.chmod(cp, 0o600)
+    except OSError:
+        pass
+
+
 def load_config(path: str | Path | None = None) -> dict:
     cp = _get_config_path(path)
     if cp.exists():
-        try:
-            return json.loads(cp.read_text())
-        except json.JSONDecodeError:
-            # This prevents the crash on corrupted JSON
-            pass
+        data = _read_config_file(cp)
+        if data is not None:
+            return data
+        # Unreadable or hand-edited into invalid JSON: run on defaults, but
+        # never overwrite the file, which may still hold the user's API keys.
+        return dict(DEFAULT_CONFIG)
 
-    default = {
-        "auto_update_status": True,
-        "auto_hudson_prompt": True,
-        "auto_loud_single_module_prompt": True,
-    }
-    cp.parent.mkdir(parents=True, exist_ok=True)
-    cp.write_text(json.dumps(default, indent=2))
-    return default
-
+    content = dict(DEFAULT_CONFIG)
+    if cp == CONFIG_PATH and LEGACY_CONFIG_PATH.exists():
+        content.update(_read_config_file(LEGACY_CONFIG_PATH) or {})
+    try:
+        _write_config_file(cp, content)
+    except OSError:
+        pass  # read-only home or config dir: defaults still work for this run
+    return content
 
 
 def save_config_value(key: str, value: Any, path: str | Path | None = None):
@@ -684,8 +715,7 @@ def save_config_value(key: str, value: Any, path: str | Path | None = None):
     cp = _get_config_path(path)
     content = load_config(path)
     content[key] = value
-    cp.parent.mkdir(parents=True, exist_ok=True)
-    cp.write_text(json.dumps(content, indent=2))
+    _write_config_file(cp, content)
 
 
 def get_api_key(

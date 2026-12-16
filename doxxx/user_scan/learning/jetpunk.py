@@ -10,8 +10,9 @@ def validate_jetpunk(user: str) -> Result:
     url = f"https://www.jetpunk.com/users/{quote(user, safe='')}"
 
     def process(response) -> Result:
+        # JetPunk renders its not-found page with either status (now a 200).
         if (
-            response.status_code == 404
+            response.status_code in (200, 404)
             and "<h1>404 File Not Found</h1>" in response.text
         ):
             return Result.available()

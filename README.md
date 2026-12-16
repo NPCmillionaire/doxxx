@@ -160,7 +160,7 @@ most OSINT tools ask for a credit card before they check a single handle. `doxxx
 
 ### wiring keys in (two ways)
 
-`doxxx` checks environment variables first, then falls back to `"api_keys"` inside its config file (honoring `DOXX_CONFIG`). keys are automatically redacted (`***`) if an upstream HTTP client throws an error.
+`doxxx` checks environment variables first, then falls back to `"api_keys"` inside its config file (`~/.config/doxxx/config.json`, or wherever `DOXX_CONFIG` points). keys are automatically redacted (`***`) if an upstream HTTP client throws an error.
 
 **option A — shell environment (quick & ephemeral):**
 
@@ -178,7 +178,7 @@ export TWILIO_AUTH_TOKEN="your_twilio_auth_token"
 doxxx -ph "+1 212 555 0143" -c telecom,reputation --all
 ```
 
-**option B — persistent local config file (`chmod 600`, survives package upgrades):**
+**option B — persistent local config file (`~/.config/doxxx/config.json`, created `0600` on first run, survives package upgrades):**
 
 ```bash
 mkdir -p ~/.config/doxxx
@@ -198,8 +198,8 @@ cat <<'EOF' > ~/.config/doxxx/config.json
 EOF
 chmod 600 ~/.config/doxxx/config.json
 
-# add to ~/.zshrc or ~/.bashrc so upgrades never overwrite your keys
-export DOXX_CONFIG="$HOME/.config/doxxx/config.json"
+# this is the default location; DOXX_CONFIG only needs setting for a different path
+# export DOXX_CONFIG="/somewhere/else/doxxx.json"
 ```
 
 ---
@@ -447,8 +447,8 @@ see [docs/TRACK.md](docs/TRACK.md) for CSS/regex selectors, proxy routing, and P
 
 hard-won tricks from the actual codebase — none of this is generic filler:
 
-1. **pin `DOXX_CONFIG=~/.config/doxxx/config.json` (`chmod 600`).**
-   by default, `config.json` lives inside the installed package directory. setting `DOXX_CONFIG` keeps your API keys and Hudson/loud prompt preferences outside `site-packages`, out of git, and intact across `pip` / `uv` / `brew` upgrades.
+1. **your keys and prompt preferences live in `~/.config/doxxx/config.json` (`0600`).**
+   outside `site-packages`, out of git, and intact across `pip` / `uv` / `brew` upgrades. older releases kept `config.json` inside the package; its settings are copied over on first run. point `DOXX_CONFIG` elsewhere to keep separate profiles.
 2. **kill handle collisions with `--cross-sweep 0 --cross-depth 2`.**
    a sweep tries a handle against every module, which inevitably collides on common names. `--cross-sweep 0` turns guessing off completely and walks only explicit profile links across two hops — fast, cheap, zero false-positive drift.
 3. **watch out for opaque platform IDs eating your `--cross-sweep` budget.**

@@ -9,8 +9,9 @@ async def _check(email: str) -> Result:
         "email": email
     }
 
+    # Mozilla's accounts API now answers 406 when the client asks for
+    # application/json explicitly; httpx's default Accept is what it expects.
     headers = {
-        "Accept": "application/json",
         "Content-Type": "application/json",
     }
 

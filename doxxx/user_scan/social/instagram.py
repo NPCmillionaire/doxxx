@@ -117,67 +117,18 @@ def validate_instagram(user: str) -> Result:
 
                 return Result.taken(extra=extra, media=media, url=show_url)
 
-        # Step 2: Fallback to registration endpoint for accounts that are private,
-        # age-gated, shadowbanned, redirecting, or non-existent
-        csrf = session.cookies.get("csrftoken", "")
-        if not csrf:
-            session.get(warmup_url, timeout=timeout)
-            csrf = session.cookies.get("csrftoken", "")
-
-        signup_url = "https://www.instagram.com/api/v1/web/accounts/web_create_ajax/attempt/"
-        signup_headers = {
-            "Accept": "*/*",
-            "x-ig-app-id": "936619743392459",
-            "x-csrftoken": csrf,
-            "x-requested-with": "XMLHttpRequest",
-            "referer": warmup_url,
-            "content-type": "application/x-www-form-urlencoded",
-        }
-        signup_data = {
-            "username": user,
-            "email": "",
-            "first_name": "",
-            "opt_into_one_tap": "false",
-        }
-
-        signup_resp = session.post(
-            signup_url, headers=signup_headers, data=signup_data, timeout=timeout
-        )
-
-        if signup_resp.status_code == 200:
-            try:
-                signup_data_res = signup_resp.json()
-            except Exception:
-                signup_data_res = {}
-
-            errors = signup_data_res.get("errors", {})
-            username_errors = errors.get("username")
-
-            if username_errors:
-                for err in username_errors:
-                    code = err.get("code")
-                    if code in (
-                        "username_invalid",
-                        "username_is_taken",
-                        "username_invalid_substring",
-                    ):
-                        return Result.taken(url=show_url)
-                    elif code in ("username_has_special_char", "username_too_long"):
-                        return Result.error(
-                            err.get("message", "Invalid username"), url=show_url
-                        )
-
-            if signup_data_res.get("status") == "ok" and not username_errors:
-                return Result.available(url=show_url)
-
-        elif signup_resp.status_code in (401, 403, 429):
+        # Instagram retired the logged-out signup check (web_create_ajax/attempt
+        # now 404s) and serves the same app shell, with no not-found marker, for
+        # missing, private-restricted and age-gated accounts alike. Only a public
+        # profile can be confirmed; anything else must not become a verdict.
+        if response.status_code in (401, 403, 429):
             return Result.error(
-                f"Rate limit / Cloudflare protection block (HTTP {signup_resp.status_code}). Run with residential proxy or active session cookies.",
+                f"Blocked by Instagram (HTTP {response.status_code}); retry later or via a residential proxy",
                 url=show_url,
             )
-
         return Result.error(
-            f"Unexpected status: {signup_resp.status_code}", url=show_url
+            "No public profile shown to logged-out visitors (missing, restricted, or age-gated)",
+            url=show_url,
         )
 
     except Exception as e:

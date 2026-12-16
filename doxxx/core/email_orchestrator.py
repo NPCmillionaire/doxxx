@@ -52,6 +52,29 @@ def _patched_client_init(self, *args, **kwargs):
 httpx.AsyncClient.__init__ = _patched_async_client_init  # type: ignore[method-assign]
 httpx.Client.__init__ = _patched_client_init  # type: ignore[method-assign]
 
+# Modules also hard-code per-request timeouts (client.get(..., timeout=6)); -t
+# overrides those too, the same way make_request() and the clients above do.
+_original_async_request = httpx.AsyncClient.request
+_original_request = httpx.Client.request
+
+
+async def _patched_async_request(self, method, url, **kwargs):
+    global_timeout = get_global_timeout()
+    if global_timeout is not None and "timeout" in kwargs:
+        kwargs["timeout"] = global_timeout
+    return await _original_async_request(self, method, url, **kwargs)
+
+
+def _patched_request(self, method, url, **kwargs):
+    global_timeout = get_global_timeout()
+    if global_timeout is not None and "timeout" in kwargs:
+        kwargs["timeout"] = global_timeout
+    return _original_request(self, method, url, **kwargs)
+
+
+httpx.AsyncClient.request = _patched_async_request  # type: ignore[method-assign]
+httpx.Client.request = _patched_request  # type: ignore[method-assign]
+
 
 # Concurrency control
 MAX_CONCURRENT_REQUESTS = 25
@@ -95,9 +118,9 @@ async def _async_worker(
             return Result.skipped().update(**params)
 
         async def _execute_once() -> Result:
+            module_timeout = (get_global_timeout() or 15.0) + 10.0
             try:
                 import inspect
-                module_timeout = (get_global_timeout() or 15.0) + 10.0
                 # Validators with an optional loud step take the scan policy as an argument
                 kwargs = {}
                 if "allow_loud" in inspect.signature(func).parameters:

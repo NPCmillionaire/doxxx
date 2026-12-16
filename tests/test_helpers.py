@@ -1,6 +1,8 @@
+import os
 import sys
 import threading
 import json
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, AsyncMock, patch
 import pytest
@@ -9,6 +11,11 @@ from doxxx.__main__ import main
 from doxxx.core import helpers
 from doxxx.core.result import Result
 from doxxx.core.helpers import _get_config_path, load_config, save_config_value, CONFIG_PATH
+
+# chmod(0) doesn't stop root from reading a file (e.g. builds in a root container).
+skip_if_root = pytest.mark.skipif(
+    hasattr(os, "geteuid") and os.geteuid() == 0, reason="root can read mode-0 files"
+)
 
 
 def test_get_site_name():
@@ -155,6 +162,7 @@ def test_bulk_emails_skip_comments_blank_lines(tmp_path, run_main, capsys):
     assert exit_code == 0
 
 
+@skip_if_root
 def test_email_file_unreadable(tmp_path, run_main):
     email_file = tmp_path / "test_emails.txt"
     email_file.write_text("user@example.com")
@@ -223,6 +231,7 @@ def test_username_email_domains_use_email_modules(run_main, capsys):
     assert exit_code == 0
 
 
+@skip_if_root
 def test_username_file_unreadable(tmp_path, run_main):
     username_file = tmp_path / "test_usernames.txt"
     username_file.write_text("user")
@@ -565,3 +574,47 @@ def test_get_api_key_prefers_env_then_config_without_creating_file(tmp_path, mon
 
     monkeypatch.setenv("TEST_DOXXX_KEY", "from-env")
     assert get_api_key("TEST_DOXXX_KEY", "test_key", path=cfg) == "from-env"
+
+
+def test_default_config_lives_outside_the_package():
+    """Preferences and API keys must survive reinstalls and stay out of site-packages."""
+    import doxxx
+
+    package_dir = Path(doxxx.__file__).resolve().parent
+    assert package_dir not in CONFIG_PATH.resolve().parents
+    assert CONFIG_PATH == Path.home() / ".config" / "doxxx" / "config.json"
+
+
+def test_saved_config_is_private(tmp_path):
+    config_file = tmp_path / "sub" / "config.json"
+    save_config_value("api_keys", {"numverify": "secret"}, path=config_file)
+    assert config_file.stat().st_mode & 0o077 == 0
+
+
+def test_a_corrupt_config_is_not_overwritten(tmp_path):
+    """A typo in a hand-edited config must not wipe the API keys in it."""
+    config_file = tmp_path / "config.json"
+    config_file.write_text('{"api_keys": {"numverify": "secret"},}')
+
+    data = load_config(path=config_file)
+
+    assert data["auto_update_status"] is True
+    assert "secret" in config_file.read_text()
+
+
+def test_preferences_from_the_old_in_package_config_carry_over(tmp_path, monkeypatch):
+    import doxxx.core.helpers as helpers
+
+    legacy = tmp_path / "legacy.json"
+    legacy.write_text(json.dumps({"auto_hudson_prompt": False, "api_keys": {"x": "1"}}))
+    target = tmp_path / "home" / "config.json"
+    monkeypatch.delenv("DOXX_CONFIG", raising=False)
+    monkeypatch.setattr(helpers, "CONFIG_PATH", target)
+    monkeypatch.setattr(helpers, "LEGACY_CONFIG_PATH", legacy)
+
+    data = helpers.load_config()
+
+    assert data["auto_hudson_prompt"] is False
+    assert data["api_keys"] == {"x": "1"}
+    assert data["auto_update_status"] is True
+    assert json.loads(target.read_text())["auto_hudson_prompt"] is False

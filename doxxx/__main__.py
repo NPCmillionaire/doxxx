@@ -4,7 +4,6 @@ import os
 import tempfile
 import time
 
-from colorama import Fore, Style
 from itertools import islice
 from dataclasses import replace
 
@@ -17,6 +16,8 @@ from doxxx.cli.theme import (
     EMERALD,
     FG,
     MUTED,
+    Fore,
+    Style,
     get_console,
     print_scan_summary,
     print_status_line,
@@ -69,6 +70,7 @@ from doxxx.core.loud_prompt import check_loud_module_permission
 from doxxx.core import limits
 from doxxx.core.patterns import expand_patterns_random, count_patterns
 from doxxx.core.terminal import strip_terminal_controls
+from doxxx.core.proxy import get_proxy_manager
 from doxxx.core.phone import (
     normalize_phone,
     normalize_region,
@@ -111,7 +113,8 @@ def main():
         set_user_concurrency(args.concurrency)
 
     if args.update:
-        update_self()
+        if not update_self():
+            sys.exit(1)
         print(f"[{G}+{X}] {G}Update successful. Please restart the tool.{X}")
         sys.exit(0)
 
@@ -156,7 +159,7 @@ def main():
         print(f"{R}[✘] Error: --email-domains can only be used with username input.{X}")
         sys.exit(1)
 
-    email_domains = ()
+    email_domains: tuple[str, ...] = ()
     if args.email_domains:
         try:
             email_domains = parse_email_domain_scopes(args.email_domains)
@@ -193,7 +196,6 @@ def main():
 
     check_for_updates()
     if not args.no_banner:
-        from doxxx.core.proxy import get_proxy_manager
         manager = get_proxy_manager() if has_proxy else None
         print_banner(route=route_label(
             tor=bool(getattr(args, "tor", False)),
@@ -235,7 +237,7 @@ def main():
                 emails = [
                     line.strip()
                     for line in f
-                    if line.strip() and not line.startswith("#")
+                    if line.strip() and not line.strip().startswith("#")
                 ]
 
             # Validate email formats
@@ -268,7 +270,7 @@ def main():
                 usernames = [
                     line.strip()
                     for line in f
-                    if line.strip() and not line.startswith("#")
+                    if line.strip() and not line.strip().startswith("#")
                 ]
             if not usernames:
                 print(
@@ -298,8 +300,21 @@ def main():
     # Handle permutations (only for single username/email)
 
     targets = list(targets_found) if is_phone else []
+    from_file = bool(args.username_file or args.email_file)
     for target_name in ([] if is_phone else targets_found):
-        username_targets = list(islice(expand_patterns_random(target_name), args.stop))
+        shown_name = strip_terminal_controls(target_name)
+        try:
+            username_targets = list(islice(expand_patterns_random(target_name), args.stop))
+            problem = "" if username_targets else "expands to no targets (empty or reversed [...] range)"
+        except ValueError as e:
+            username_targets, problem = [], f"is not a valid pattern: {e}"
+        if problem:
+            if not from_file:
+                print(f"{R}[✘] Error: '{shown_name}' {problem}{X}")
+                print(f"{Y}[i] Escape literal brackets as \\[ and \\] (see docs/PATTERNS.md){X}")
+                sys.exit(1)
+            print(f"{Y}[!] Skipping '{shown_name}': {problem}{X}")
+            continue
         temp_targets = username_targets
         if email_domains:
             temp_targets = [
@@ -318,6 +333,10 @@ def main():
                 print(
                     C + f"[+] Scanning {len(username_targets)} permutations" + Style.RESET_ALL
                 )
+
+    if not targets:
+        print(f"{R}[✘] Error: No valid targets to scan.{X}")
+        sys.exit(1)
 
     if email_domains:
         valid_targets = []
@@ -422,12 +441,11 @@ def main():
 
 
         if args.hudson_scan:
-            run_hudson_scan(target, is_email)
-            continue
+            target_results.extend(run_hudson_scan(target, is_email))
 
 
-        if args.module:
-            fn = (
+        elif args.module:
+            fn_module = (
                 run_phone_module_batch
                 if is_phone
                 else run_email_module_batch if is_email else run_user_module
@@ -445,38 +463,38 @@ def main():
                             is_email=is_email,
                             is_phone=is_phone,
                         )
-                        skipped.show(config)
+                        skipped.show(config, console=get_console())
                         target_results.append(skipped)
                         continue
                     per_module_config = replace(config, allow_loud=True)
-                    target_results.extend(fn(module, target, per_module_config))
+                    target_results.extend(fn_module(module, target, per_module_config))
                 else:
                     modules_to_run.append(module)
 
             if modules_to_run:
-                target_results.extend(fn(modules_to_run, target, config))
+                target_results.extend(fn_module(modules_to_run, target, config))
 
         elif args.category:
-            fn = (
+            fn_category = (
                 run_phone_category_batch
                 if is_phone
                 else run_email_category_batch if is_email else run_user_category
             )
             for cat_path in validated_categories:
                 target_results.extend(
-                    fn(
+                    fn_category(
                         cat_path,
                         target,
                         config,
                     )
                 )
         else:
-            fn = (
+            fn_full = (
                 run_phone_full_batch
                 if is_phone
                 else run_email_full_batch if is_email else run_user_full
             )
-            target_results.extend(fn(target, config))
+            target_results.extend(fn_full(target, config))
 
 
 
@@ -500,9 +518,6 @@ def main():
             r.seed_target = target
             
         results.extend(target_results)
-    if args.hudson_scan:
-        sys.exit(0)
-
     is_pdf_export = args.format == "pdf" or (args.output and args.output.lower().endswith(".pdf"))
 
     if args.output or args.format:
@@ -510,7 +525,7 @@ def main():
         if is_pdf_export:
             default_ext = "pdf"
 
-        target_to_results = {}
+        target_to_results: dict[str, list[Result]] = {}
         for r in results:
             t = getattr(r, "seed_target", None)
             if not t:
@@ -542,6 +557,8 @@ def main():
                 scan_type_str = "Phone" if is_phone else ("Email" if is_email else "Username")
                 if args.cross_scan:
                     scan_type_str = f"Cross-Scan ({scan_type_str})"
+                elif args.hudson_scan:
+                    scan_type_str = f"Infostealer ({scan_type_str})"
 
                 try:
                     pdf_bytes = formatter.into_pdf(
@@ -552,6 +569,7 @@ def main():
                         include_media=not args.no_pdf_media,
                         version=version_str,
                     )
+                    os.makedirs(os.path.dirname(os.path.abspath(t_output)), exist_ok=True)
                     with open(t_output, "wb") as f:
                         f.write(pdf_bytes)
                     print_status_line("ok", f"PDF dossier saved → {t_output}")
@@ -600,18 +618,22 @@ def main():
 
             elif args.format == "csv":
                 try:
-                    with open(t_output, "r", encoding="utf-8") as init_file:
-                        has_content = init_file.read().strip() != ""
-                except Exception:
-                    has_content = False
+                    os.makedirs(os.path.dirname(os.path.abspath(t_output)), exist_ok=True)
+                    try:
+                        with open(t_output, "r", encoding="utf-8") as init_file:
+                            has_content = init_file.read().strip() != ""
+                    except FileNotFoundError:
+                        has_content = False
 
-                content_csv = formatter.into_csv(t_results, include_header=not has_content)
+                    content_csv = formatter.into_csv(t_results, include_header=not has_content)
 
-                with open(t_output, "a", encoding="utf-8") as f:
-                    if has_content:
-                        f.write("\n")
-                    f.write(content_csv)
-                print_status_line("ok", f"CSV results saved → {t_output}")
+                    with open(t_output, "a", encoding="utf-8") as f:
+                        if has_content:
+                            f.write("\n")
+                        f.write(content_csv)
+                    print_status_line("ok", f"CSV results saved → {t_output}")
+                except Exception as e:
+                    print_status_line("error", f"Failed to save CSV report to {t_output}: {e}")
 
 
     total_found = len([r for r in results if r.is_found()])

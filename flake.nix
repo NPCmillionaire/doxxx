@@ -21,7 +21,7 @@
       in {
         default = pkgs.python312Packages.buildPythonApplication {
           pname = "doxxx";
-          version = "1.7.0.0";
+          version = "1.7.0.1";
 
           src = self;
 
@@ -36,6 +36,8 @@
             socksio
             colorama
             h2
+            brotli
+            zstandard
             curl-cffi
             phonenumbers
             rich

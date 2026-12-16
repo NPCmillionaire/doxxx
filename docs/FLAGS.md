@@ -31,7 +31,7 @@
 | `-P, --proxy-file FILE`     | Use proxies from file (one per line). Tip: Combine with `--no-pdf-media` to save proxy bandwidth |
 | `--validate-proxies`        | Check that proxies are reachable before scanning (HTTPS request to gstatic.com/generate_204; not a trust check) |
 | `-s, --stop STOP`           | Limit the number of permutations generated (at least 1)     |
-| `-d, --delay DELAY`         | Delay (in seconds) between requests, 0 to 3600              |
+| `-d, --delay DELAY`         | Seconds to wait between targets, 0 to 3600                  |
 | `-t, --timeout TIMEOUT`     | Override default request timeout in seconds, above 0 and at most 3600 |
 | `-C, --concurrency CONC`    | Override default concurrency limit, 1 to 500                |
 | `-f, --format {csv,json,pdf}`| Select output format                                       |

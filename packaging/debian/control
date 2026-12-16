@@ -1,0 +1,49 @@
+Source: doxxx
+Section: net
+Priority: optional
+Maintainer: Kali Developers <devel@kali.org>
+Uploaders: legit{biz} Research <research@legitbiz.xyz>
+Build-Depends:
+ debhelper-compat (= 13),
+ dh-sequence-python3,
+ flit,
+ pybuild-plugin-pyproject,
+ python3-all,
+ python3-brotli,
+ python3-colorama,
+ python3-h2,
+ python3-httpx,
+ python3-mcp,
+ python3-phonenumbers,
+ python3-pytest,
+ python3-anyio,
+ python3-rich,
+ python3-socksio,
+ python3-zstandard,
+Standards-Version: 4.7.0
+Homepage: https://github.com/legitbizXYZ/doxxx
+Vcs-Browser: https://github.com/legitbizXYZ/doxxx
+Vcs-Git: https://github.com/legitbizXYZ/doxxx.git
+Rules-Requires-Root: no
+
+Package: doxxx
+Architecture: all
+Depends:
+ ${misc:Depends},
+ ${python3:Depends},
+ python3-brotli,
+ python3-zstandard,
+Suggests:
+ python3-mcp,
+ python3-pil,
+ python3-reportlab,
+ python3-svglib,
+ tor,
+Description: Local-first OSINT suite for username, email, and phone recon
+ doxxx is a local-first open-source intelligence (OSINT) CLI and library for
+ username, email, and phone number reconnaissance with rich profile metadata
+ extraction, breach/infostealer lookups, and cross-scan pivoting.
+ .
+ It ships 3,000+ scan modules across username, email, and phone categories,
+ supports Tor and rotating proxy pools, and exports results to JSON, CSV, and
+ PDF dossiers.
