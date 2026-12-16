@@ -1,4 +1,5 @@
 import importlib.util
+import re
 import shutil
 import subprocess
 import sys
@@ -23,6 +24,17 @@ def _in_uv_tool_env() -> bool:
     return (Path(sys.prefix) / "uv-receipt.toml").is_file()
 
 
+def _receipt_extras() -> List[str]:
+    """Extras the uv tool install was made with (``doxxx[full]``), from its receipt."""
+    try:
+        receipt = (Path(sys.prefix) / "uv-receipt.toml").read_text(encoding="utf-8")
+    except OSError:
+        return []
+    entry = re.search(r'\{[^{}]*name\s*=\s*"doxxx"[^{}]*\}', receipt)
+    extras = re.search(r"extras\s*=\s*\[([^\]]*)\]", entry.group(0)) if entry else None
+    return re.findall(r'"([^"]+)"', extras.group(1)) if extras else []
+
+
 def _installer_command() -> Optional[List[str]]:
     """The command that upgrades the environment this interpreter runs in.
 
@@ -31,7 +43,10 @@ def _installer_command() -> Optional[List[str]]:
     """
     uv = shutil.which("uv")
     if uv and _in_uv_tool_env():
-        return [uv, "tool", "install", "--force", GIT_URL]
+        # --force rebuilds the environment, so name the extras again or lose them.
+        extras = _receipt_extras()
+        target = f"doxxx[{','.join(extras)}] @ {GIT_URL}" if extras else GIT_URL
+        return [uv, "tool", "install", "--force", target]
     if importlib.util.find_spec("pip") is not None:
         return [sys.executable, "-m", "pip", "install", "--upgrade", GIT_URL]
     if uv:

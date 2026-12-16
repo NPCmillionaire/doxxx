@@ -159,3 +159,69 @@ def test_httpx_fallback_when_curl_cffi_missing(monkeypatch):
     # allow_redirects must be translated to httpx's follow_redirects
     assert recorded[1][2].get("follow_redirects") is False
     assert "allow_redirects" not in recorded[1][2]
+
+
+# --- review fixes: dependency, fallback warning, httpx adapter parity ---
+
+def test_curl_cffi_is_a_core_dependency():
+    """It was moved to an extra once, which silently turned impersonation off
+    for every plain `pip install doxxx`."""
+    import re
+    from pathlib import Path
+
+    block = re.search(r"^dependencies = \[(.*?)^\]", Path("pyproject.toml").read_text(), re.S | re.M)
+    assert block and '"curl_cffi' in block.group(1)
+
+
+def test_missing_curl_cffi_is_announced_once(monkeypatch, capsys):
+    from doxxx.core import impersonate as imp
+
+    monkeypatch.setattr(imp, "cffi", None)
+    monkeypatch.setattr(imp, "_warned_no_impersonation", False)
+    imp.create_impersonate_session()
+    imp.create_impersonate_session()
+
+    err = capsys.readouterr().err
+    assert err.count("curl_cffi is not installed") == 1
+
+
+def _adapter_with(handler):
+    import httpx
+    from doxxx.core import impersonate as imp
+
+    adapter = imp._HttpxSessionAdapter()
+    adapter._client = httpx.Client(transport=httpx.MockTransport(handler))
+    return adapter
+
+
+def test_fallback_adapter_follows_redirects_and_reports_url_as_text():
+    import httpx
+
+    def handler(request):
+        if request.url.path == "/start":
+            return httpx.Response(302, headers={"location": "https://example.test/end"})
+        return httpx.Response(200, text="done")
+
+    response = _adapter_with(handler).get("https://example.test/start")
+    assert response.status_code == 200
+    assert isinstance(response.url, str) and response.url.endswith("/end")
+
+
+def test_fallback_adapter_get_honours_the_global_timeout(monkeypatch):
+    import httpx
+    from doxxx.core import impersonate as imp
+    from doxxx.core.helpers import set_global_timeout
+
+    seen = []
+
+    def handler(request):
+        seen.append(request.extensions["timeout"]["read"])
+        return httpx.Response(200)
+
+    session = imp._enforce_global_timeout(_adapter_with(handler))
+    set_global_timeout(9.0)
+    try:
+        session.get("https://example.test/", timeout=2)
+    finally:
+        set_global_timeout(None)
+    assert seen == [9.0]

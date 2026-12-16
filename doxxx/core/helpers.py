@@ -679,15 +679,21 @@ def _read_config_file(cp: Path) -> Optional[dict]:
 
 
 def _write_config_file(cp: Path, content: dict) -> None:
-    """Write the config readable by its owner only: it can hold API keys."""
+    """Write the config readable by its owner only (it can hold API keys), via a
+    temp file and an atomic rename so an interrupted write never empties it."""
+    import tempfile
+
     cp.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(cp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(json.dumps(content, indent=2))
+    fd, tmp_name = tempfile.mkstemp(dir=str(cp.parent), prefix=".config.", suffix=".tmp")
     try:
-        os.chmod(cp, 0o600)
-    except OSError:
-        pass
+        os.chmod(tmp_name, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(content, indent=2))
+        os.replace(tmp_name, cp)
+    except BaseException:
+        if os.path.exists(tmp_name):
+            os.remove(tmp_name)
+        raise
 
 
 def load_config(path: str | Path | None = None) -> dict:
@@ -713,6 +719,10 @@ def load_config(path: str | Path | None = None) -> dict:
 def save_config_value(key: str, value: Any, path: str | Path | None = None):
     """Generic helper to update any specific key in the config."""
     cp = _get_config_path(path)
+    if cp.exists() and _read_config_file(cp) is None:
+        # load_config() runs on defaults for an unreadable file; writing those
+        # back would destroy whatever else it holds (API keys).
+        raise OSError(f"{cp} is not valid JSON; fix or remove it before saving preferences")
     content = load_config(path)
     content[key] = value
     _write_config_file(cp, content)
@@ -733,19 +743,18 @@ def get_api_key(
         return env_val
 
     cp = _get_config_path(path)
-    if not cp.exists():
-        return None
-    try:
-        content = json.loads(cp.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    if not isinstance(content, dict):
-        return None
-    api_keys = content.get("api_keys")
-    if not isinstance(api_keys, dict):
-        return None
+    candidates = [cp]
+    if cp == CONFIG_PATH and not cp.exists():
+        # Not migrated yet (only load_config() migrates, and MCP/library callers
+        # may never run it): the keys may still be in the old in-package file.
+        candidates.append(LEGACY_CONFIG_PATH)
     lookup_key = config_key or env_var.lower()
-    raw = api_keys.get(lookup_key) or api_keys.get(env_var)
-    if isinstance(raw, str) and raw.strip():
-        return raw.strip()
+    for candidate in candidates:
+        content = _read_config_file(candidate) if candidate.exists() else None
+        api_keys = content.get("api_keys") if isinstance(content, dict) else None
+        if not isinstance(api_keys, dict):
+            continue
+        raw = api_keys.get(lookup_key) or api_keys.get(env_var)
+        if isinstance(raw, str) and raw.strip():
+            return raw.strip()
     return None

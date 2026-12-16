@@ -1,4 +1,5 @@
 import asyncio
+import sys
 import threading
 from typing import Any, Callable, Literal, Optional
 
@@ -60,21 +61,51 @@ class _HttpxSessionAdapter:
     @staticmethod
     def _translate_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
         translated = dict(kwargs)
-        if "allow_redirects" in translated:
-            translated["follow_redirects"] = translated.pop("allow_redirects")
+        # curl_cffi follows redirects unless told not to; httpx does the opposite.
+        translated["follow_redirects"] = translated.pop("allow_redirects", True)
         return translated
 
-    def request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
-        return self._client.request(method, url, **self._translate_kwargs(kwargs))
+    def request(self, method: str, url: str, **kwargs: Any) -> "_AdapterResponse":
+        return _AdapterResponse(self._client.request(method, url, **self._translate_kwargs(kwargs)))
 
-    def get(self, url: str, **kwargs: Any) -> httpx.Response:
-        return self._client.get(url, **self._translate_kwargs(kwargs))
+    # Through self.request, so a wrapper installed on it (the global -t
+    # timeout) applies to get()/post() exactly as it does for curl_cffi.
+    def get(self, url: str, **kwargs: Any) -> "_AdapterResponse":
+        return self.request("GET", url, **kwargs)
 
-    def post(self, url: str, **kwargs: Any) -> httpx.Response:
-        return self._client.post(url, **self._translate_kwargs(kwargs))
+    def post(self, url: str, **kwargs: Any) -> "_AdapterResponse":
+        return self.request("POST", url, **kwargs)
 
     def close(self) -> None:
         self._client.close()
+
+
+class _AdapterResponse:
+    """An httpx.Response whose ``url`` is a ``str``, as curl_cffi returns it."""
+
+    def __init__(self, response: httpx.Response) -> None:
+        self._response = response
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._response, name)
+
+    @property
+    def url(self) -> str:
+        return str(self._response.url)
+
+
+_warned_no_impersonation = False
+
+
+def _warn_no_impersonation() -> None:
+    """Say once per run that bot-walled modules are on plain httpx."""
+    global _warned_no_impersonation
+    if not _warned_no_impersonation:
+        _warned_no_impersonation = True
+        sys.stderr.write(
+            "[!] curl_cffi is not installed: modules behind bot walls fall back to plain "
+            "httpx and may be blocked. Install it with: pip install curl_cffi\n"
+        )
 
 
 _sessions: dict[tuple, Any] = {}
@@ -116,6 +147,7 @@ def create_impersonate_session(
         if timeout is not None:
             kwargs["timeout"] = timeout
         return _enforce_global_timeout(cffi.Session(**kwargs))  # type: ignore[arg-type]
+    _warn_no_impersonation()
     return _enforce_global_timeout(
         _HttpxSessionAdapter(
             impersonate=impersonate,
